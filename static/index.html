@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PATHVIZ</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --tx:#1c2430; --mut:#6b7686; --bd:#e2e6ec; --ac:#2563eb; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#12161c; --card:#1b212a; --tx:#e6e9ee; --mut:#8b95a5; --bd:#2b3340; --ac:#5b8def; } }
+  * { box-sizing:border-box } body { margin:0; font:14px system-ui,sans-serif; background:var(--bg); color:var(--tx) }
+  header { padding:14px 24px; border-bottom:1px solid var(--bd); background:var(--card); display:flex; gap:12px; align-items:center; flex-wrap:wrap }
+  h1 { font-size:18px; margin:0 12px 0 0 } main { padding:20px 24px; display:grid; grid-template-columns:minmax(0,1fr); gap:16px; max-width:1400px; margin:auto }
+  .card { background:var(--card); border:1px solid var(--bd); border-radius:10px; padding:16px } h2 { font-size:14px; margin:0 0 10px }
+  input,button,select { font:inherit; padding:7px 10px; border-radius:7px; border:1px solid var(--bd); background:var(--card); color:var(--tx) }
+  button { cursor:pointer } button.p { background:var(--ac); color:#fff; border-color:var(--ac) }
+  #status { color:var(--mut) } #graph { overflow-x:auto } table { width:100%; border-collapse:collapse }
+  th,td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--bd) } th { color:var(--mut); font-weight:500 }
+  .tag { display:inline-block; padding:2px 8px; border-radius:10px; font-size:12px; margin:2px 4px 2px 0; background:#fde8e8; color:#b42318 }
+  .ok { background:#e3f6ea; color:#157f3b } .mon span { margin-right:12px } .mon a { color:var(--ac); cursor:pointer }
+  .legend i { display:inline-block; width:10px; height:10px; border-radius:50%; margin:0 4px 0 12px }
+</style>
+</head>
+<body>
+<header>
+  <h1>PATHVIZ</h1>
+  <input id="target" value="google.com" placeholder="hostname or IP" size="24" list="known">
+  <datalist id="known"></datalist>
+  <button class="p" id="go">Trace</button>
+  <span>Monitor every <input id="mins" type="number" min="1" value="5" style="width:60px"> min</span>
+  <button id="mon">Start monitoring</button>
+  <span id="status"></span>
+</header>
+<main>
+  <div class="card"><h2>Hop-by-hop path <span class="legend"><i style="background:#4ade80"></i>&lt;50 ms<i style="background:#facc15"></i>&lt;150 ms<i style="background:#f87171"></i>slow<i style="background:#9ca3af"></i>timeout</span></h2>
+    <div id="graph"></div></div>
+  <div class="card"><h2>Changes vs previous run</h2><div id="changes" style="color:var(--mut)">Run a trace to see changes.</div></div>
+  <div class="card"><h2>Latency to destination over time <small style="color:var(--mut)">(red = route changed, click a point to open that run)</small></h2>
+    <div style="height:240px"><canvas id="chart"></canvas></div></div>
+  <div class="card"><h2>Hop details</h2><div style="overflow-x:auto"><table id="tbl"></table></div></div>
+  <div class="card"><h2>Active monitors</h2><div id="monitors" class="mon" style="color:var(--mut)">None</div></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let chart, current;
+
+async function api(url, opt) {
+  const r = await fetch(url, opt), j = await r.json();
+  if (!r.ok) throw j.error || "Request failed";
+  return j;
+}
+const post = (url, body) => api(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+const color = r => r == null ? "#9ca3af" : r < 50 ? "#4ade80" : r < 150 ? "#facc15" : "#f87171";
+
+async function trace() {
+  const t = $("target").value.trim();
+  $("status").textContent = "Tracing… (can take up to 30 s)"; $("go").disabled = true;
+  try { show(await post("/api/trace", {target: t})); await refresh(t); $("status").textContent = ""; }
+  catch (e) { $("status").textContent = "Error: " + e; }
+  $("go").disabled = false;
+}
+
+function show(d) {
+  current = d; $("target").value = d.target;
+  drawGraph(d.hops); drawTable(d.hops);
+  const tags = [
+    ...d.changes.map(c => c[0] === "length" ? `Path length ${c[1]} → ${c[2]} hops` : `Hop ${c[0]}: ${c[1]} → ${c[2]}`).map(s => `<span class="tag">${s}</span>`),
+    ...d.spikes.map(s => `<span class="tag">Latency spike at hop ${s[0]}: ${s[1].toFixed(0)} → ${s[2].toFixed(0)} ms</span>`)];
+  $("changes").innerHTML = tags.join("") || '<span class="tag ok">No route changes or latency spikes</span>';
+}
+
+function drawGraph(hops) {
+  const step = 96, W = Math.max(700, (hops.length + 1) * step), H = 170;
+  const nodes = [{ttl: 0, ip: "You", rtt: 0, you: true}, ...hops];
+  const svg = d3.select("#graph").html("").append("svg").attr("width", W).attr("height", H);
+  const x = i => 50 + i * step, y = i => 70 + (i % 2) * 28;
+  svg.selectAll("line").data(nodes.slice(1)).join("line")
+    .attr("x1", (_, i) => x(i)).attr("y1", (_, i) => y(i)).attr("x2", (_, i) => x(i + 1)).attr("y2", (_, i) => y(i + 1))
+    .attr("stroke", "#9ca3af").attr("stroke-width", 2).attr("stroke-dasharray", d => d.ip ? null : "4 4");
+  const g = svg.selectAll("g").data(nodes).join("g").attr("transform", (_, i) => `translate(${x(i)},${y(i)})`);
+  g.append("circle").attr("r", 16).attr("fill", d => d.you ? "#60a5fa" : color(d.rtt)).attr("stroke", "#0003");
+  g.append("text").attr("text-anchor", "middle").attr("dy", 4).attr("font-size", 11).attr("fill", "#111").text(d => d.you ? "me" : d.ttl);
+  g.append("text").attr("text-anchor", "middle").attr("y", 36).attr("font-size", 10).attr("fill", "currentColor").text(d => d.you ? "" : d.ip || "*");
+  g.append("text").attr("text-anchor", "middle").attr("y", 48).attr("font-size", 10).attr("fill", "#8b95a5")
+    .text(d => d.you ? "" : d.rtt == null ? "timeout" : d.rtt.toFixed(0) + " ms");
+  g.append("text").attr("text-anchor", "middle").attr("y", -24).attr("font-size", 10).attr("fill", "#8b95a5")
+    .text(d => d.geo ? d.geo.country : "");
+  g.append("title").text(d => d.you ? "Your machine" : `${d.ip || "No reply"}\n${d.geo ? d.geo.isp + " (" + d.geo.country + ")" : ""}`);
+}
+
+function drawTable(hops) {
+  $("tbl").innerHTML = "<tr><th>Hop</th><th>IP</th><th>RTT</th><th>Country</th><th>ISP / network</th></tr>" +
+    hops.map(h => `<tr><td>${h.ttl}</td><td>${h.ip || "*"}</td><td>${h.rtt == null ? "timeout" : h.rtt.toFixed(1) + " ms"}</td>
+      <td>${h.geo ? h.geo.country : "-"}</td><td>${h.geo ? h.geo.isp : "-"}</td></tr>`).join("");
+}
+
+async function drawChart(t) {
+  const h = await api("/api/history/" + encodeURIComponent(t));
+  const data = {labels: h.map(r => new Date(r.ts * 1000).toLocaleTimeString()),
+    datasets: [{data: h.map(r => r.rtt), borderColor: "#2563eb", tension: .25,
+      pointRadius: h.map(r => r.changed ? 7 : 4), pointBackgroundColor: h.map(r => r.changed ? "#ef4444" : "#2563eb")}]};
+  if (chart) chart.destroy();
+  chart = new Chart($("chart"), {type: "line", data, options: {
+    maintainAspectRatio: false, plugins: {legend: {display: false}},
+    scales: {y: {title: {display: true, text: "RTT (ms)"}}},
+    onClick: async (_, els) => { if (els.length) show(await api("/api/run/" + h[els[0].index].id)); }}});
+}
+
+async function refresh(t) {
+  await drawChart(t);
+  const s = await api("/api/targets");
+  $("known").innerHTML = s.targets.map(x => `<option value="${x}">`).join("");
+  const m = Object.entries(s.monitoring);
+  $("monitors").innerHTML = m.length ? m.map(([t, sec]) => `<span>${t} (every ${sec / 60} min) <a onclick="stopMon('${t}')">stop</a></span>`).join("") : "None";
+}
+
+async function startMon() {
+  const t = $("target").value.trim();
+  try { await post("/api/monitor", {target: t, minutes: +$("mins").value || 5}); await refresh(t); $("status").textContent = "Monitoring " + t; }
+  catch (e) { $("status").textContent = "Error: " + e; }
+}
+async function stopMon(t) { await api("/api/monitor/" + encodeURIComponent(t), {method: "DELETE"}); refresh($("target").value.trim()); }
+
+$("go").onclick = trace; $("mon").onclick = startMon;
+$("target").addEventListener("keydown", e => e.key === "Enter" && trace());
+setInterval(() => { const t = $("target").value.trim(); if (t) drawChart(t).catch(() => {}); }, 30000);
+refresh($("target").value.trim()).catch(() => {});
+</script>
+</body>
+</html>
