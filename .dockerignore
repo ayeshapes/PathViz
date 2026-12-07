@@ -1,0 +1,11 @@
+.git
+__pycache__
+.pytest_cache
+.venv
+*.pyc
+pathviz.db
+tests
+legacy
+vercel
+docs
+run.bat

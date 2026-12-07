@@ -1,0 +1,15 @@
+services:
+  pathviz:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5000:5000"   # localhost only: reach it with an SSH tunnel or a reverse proxy
+    cap_drop: [ALL]
+    cap_add: [NET_RAW]          # raw ICMP/UDP/TCP probes for the Scapy engine
+    volumes:
+      - pathviz-data:/data      # SQLite file survives rebuilds
+    environment:
+      PATHVIZ_ENGINE: auto      # Scapy, falling back to traceroute
+      PATHVIZ_WEB_MAX_HOPS: "20"
+volumes:
+  pathviz-data:

@@ -1,0 +1,6 @@
+# Normalise line endings in the repo; checkouts use the platform default.
+* text=auto
+*.bat text eol=crlf
+*.sh text eol=lf
+*.png binary
+*.db binary

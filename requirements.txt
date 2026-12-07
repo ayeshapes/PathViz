@@ -1,1 +1,14 @@
-flask
+# PathViz runtime dependencies (Python 3.11+)
+# Ranges, not exact pins: they allow security patches but block the next major release.
+
+flask>=3.0,<4      # web app (app.py); pulls in Werkzeug, Jinja2, click
+
+# Raw-packet traceroute engine (engine/probe.py, engine/tracer.py). Needs root/admin to run;
+# on Windows it also needs Npcap (https://npcap.com). Without either, PathViz falls back
+# to the OS tracert/traceroute (engine/fallback.py).
+scapy>=2.5,<3
+
+# Only needed for the legacy CLI renderer (legacy/main.py, legacy/viz.py).
+# It also needs the Graphviz *program* installed: https://graphviz.org/download/
+graphviz>=0.20,<1
+dnspython>=2.4,<3      # intel/asn.py: Team Cymru ASN lookups over DNS

@@ -4,46 +4,274 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PATHVIZ</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="/static/vendor/d3.min.js"></script>
+<script src="/static/vendor/chart.umd.js"></script>
 <style>
-  :root { --bg:#f6f7f9; --card:#fff; --tx:#1c2430; --mut:#6b7686; --bd:#e2e6ec; --ac:#2563eb; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#12161c; --card:#1b212a; --tx:#e6e9ee; --mut:#8b95a5; --bd:#2b3340; --ac:#5b8def; } }
-  * { box-sizing:border-box } body { margin:0; font:14px system-ui,sans-serif; background:var(--bg); color:var(--tx) }
-  header { padding:14px 24px; border-bottom:1px solid var(--bd); background:var(--card); display:flex; gap:12px; align-items:center; flex-wrap:wrap }
-  h1 { font-size:18px; margin:0 12px 0 0 } main { padding:20px 24px; display:grid; grid-template-columns:minmax(0,1fr); gap:16px; max-width:1400px; margin:auto }
-  .card { background:var(--card); border:1px solid var(--bd); border-radius:10px; padding:16px } h2 { font-size:14px; margin:0 0 10px }
-  input,button,select { font:inherit; padding:7px 10px; border-radius:7px; border:1px solid var(--bd); background:var(--card); color:var(--tx) }
-  button { cursor:pointer } button.p { background:var(--ac); color:#fff; border-color:var(--ac) }
-  #status { color:var(--mut) } #graph { overflow-x:auto } table { width:100%; border-collapse:collapse }
-  th,td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--bd) } th { color:var(--mut); font-weight:500 }
-  .tag { display:inline-block; padding:2px 8px; border-radius:10px; font-size:12px; margin:2px 4px 2px 0; background:#fde8e8; color:#b42318 }
-  .ok { background:#e3f6ea; color:#157f3b } .mon span { margin-right:12px } .mon a { color:var(--ac); cursor:pointer }
-  .legend i { display:inline-block; width:10px; height:10px; border-radius:50%; margin:0 4px 0 12px }
+  :root { color-scheme:light dark; --paper:#faf8f5; --card:#fffdfa; --ink:#1c2430; --muted:#6b6f76; --rule:#e6e1d8; --accent:#e4572e;
+          --good:#2f9e6b; --mid:#d9a21b; --slow:#d64545; --none:#a8a29a;
+          --good-t:#1a6f4a; --mid-t:#7a5a06; --slow-t:#b23636; --accent-t:#b03c18; --tint:rgba(28,36,48,.05);
+          --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+          --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+          --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace }
+  @media (prefers-color-scheme: dark) { :root { --paper:#14171c; --card:#1a1e25; --ink:#e8e4dc; --muted:#9a9ba0; --rule:#2c3038; --accent:#ee6a42;
+          --good-t:#5fcf9a; --mid-t:#e6b94a; --slow-t:#ee7b7b; --accent-t:#f07d5a; --tint:rgba(232,228,220,.06) } }
+  * { box-sizing:border-box }
+  [hidden] { display:none !important }
+  body { margin:0; font:14px/1.5 var(--sans); background:var(--paper); color:var(--ink) }
+  .mono { font-family:var(--mono); font-variant-numeric:tabular-nums }
+  .num { text-align:right }
+  button,input,select,summary { font:inherit; color:var(--ink); min-height:40px }
+  button { cursor:pointer; padding:7px 14px; border-radius:6px; border:1px solid var(--rule); background:var(--card) }
+  button:hover { border-color:var(--muted) }
+  input,select { padding:7px 10px; border-radius:6px; border:1px solid var(--rule); background:var(--card) }
+  ::placeholder { color:var(--muted); opacity:1 }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px }
+  .linkbtn { border:0; background:none; color:var(--accent-t); text-decoration:underline; padding:0 12px; min-width:40px }
+  .printmeta { display:none }
+
+  /* header */
+  header { position:sticky; top:0; z-index:20; background:var(--paper); border-bottom:1px solid var(--rule) }
+  .inner { max-width:1360px; margin:0 auto; padding:0 28px }
+  .bar { display:flex; align-items:center; gap:12px 28px; flex-wrap:wrap; padding-top:14px; padding-bottom:14px }
+  .brand { font:600 15px var(--serif); letter-spacing:.3em; margin:0 }
+  .hero { flex:1 1 380px; max-width:640px; display:flex; border:1px solid var(--rule); border-radius:8px; background:var(--card); overflow:hidden }
+  .hero:focus-within { border-color:var(--ink) }
+  .hero input { flex:1; min-width:0; min-height:46px; border:0; border-radius:0; background:transparent; font-size:17px; padding:10px 14px }
+  .hero input:focus-visible { outline:none }
+  .hero button { border:0; border-radius:0; background:var(--accent); color:#14171c; font-weight:600; padding:0 24px; min-width:80px }
+  .hero button:hover { filter:brightness(1.06) }
+  .hero button:disabled { opacity:.55; cursor:progress }
+  .mon-ctl { display:flex; align-items:center; gap:8px 10px; flex-wrap:wrap; color:var(--muted) }
+  .mon-ctl input { width:64px }
+  .export { position:relative; margin-left:auto }
+  .export summary { list-style:none; cursor:pointer; display:flex; align-items:center; padding:0 14px; border:1px solid var(--rule); border-radius:6px; background:var(--card); user-select:none }
+  .export summary::-webkit-details-marker { display:none }
+  .export summary::after { content:"\25BE"; margin-left:8px; color:var(--muted) }
+  .export[open] summary { border-color:var(--muted) }
+  .menu { position:absolute; right:0; top:calc(100% + 6px); min-width:180px; padding:6px; display:flex; flex-direction:column; gap:2px;
+          background:var(--card); border:1px solid var(--rule); border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.12) }
+  .menu button { border:0; text-align:left; background:transparent; padding:0 12px }
+  .menu button:hover { background:var(--tint) }
+  #status { color:var(--muted); font-size:12.5px; padding-bottom:10px }
+  #status:empty { padding:0; height:0; overflow:hidden }
+  .banner { display:flex; align-items:center; gap:8px 14px; margin-bottom:12px; padding:8px 8px 8px 14px; background:var(--card);
+            border:1px solid var(--rule); border-left:4px solid var(--slow); border-radius:8px }
+  .banner .bmsg { flex:1; display:flex; flex-direction:column; min-width:0 }
+  .banner .x { border:0; background:transparent; font-size:22px; line-height:1; padding:0; width:40px }
+
+  /* summary strip */
+  .strip { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); max-width:1360px; margin:24px auto 0; padding:0 28px }
+  .tile { padding:4px 20px; border-left:1px solid var(--rule); display:flex; flex-direction:column; gap:2px; min-width:0 }
+  .tile:first-child { border-left:0; padding-left:0 }
+  .lbl { font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted) }
+  .val { font:400 30px/1.15 var(--serif); font-variant-numeric:tabular-nums }
+  .sub { font-size:12px; color:var(--muted); min-height:1.5em; font-family:var(--mono) }
+  .tile .eng { margin:6px 0 0; align-self:flex-start }
+  .strip.loading .val, .strip.loading .sub { color:transparent; border-radius:4px; width:62%; background:linear-gradient(90deg,var(--tint),rgba(128,128,128,.16),var(--tint)); background-size:200% 100%; animation:shimmer 1.3s linear infinite }
+  .strip.loading .sub { width:40% }
+
+  /* 12-column grid */
+  main { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:20px; max-width:1360px; margin:24px auto 0; padding:0 28px 56px }
+  .c12 { grid-column:span 12 } .c8 { grid-column:span 8 } .c6 { grid-column:span 6 } .c4 { grid-column:span 4 }
+  .stack { display:flex; flex-direction:column; gap:20px; min-width:0 }
+  .card { background:var(--card); border:1px solid var(--rule); border-radius:10px; padding:20px 22px; min-width:0; position:relative }
+  h2 { font:600 17px/1.3 var(--serif); margin:0 0 14px; letter-spacing:.01em }
+  h2 small { display:block; margin-top:3px; font:400 12.5px/1.45 var(--sans); color:var(--muted); letter-spacing:0 }
+  #graph,#aspath,#agg,#stab,#cmp { overflow-x:auto }
+  .scroll { overflow:auto; max-width:100% }
+  #hist td, #hist th { white-space:nowrap }   /* rows stay one line; the .scroll wrapper scrolls instead of wrapping times and hiding "Compare with…" */
+  .scroll.tall { max-height:min(72vh,560px) }
+  table { width:100%; border-collapse:collapse }
+  th,td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--rule); vertical-align:middle }
+  th { color:var(--muted); font-weight:500; font-size:12px; letter-spacing:.04em; white-space:nowrap }
+  th.num, td.num { text-align:right }
+  tr:last-child td { border-bottom:0 }
+  #tbl { min-width:820px } #hist { min-width:420px }
+  #tbl th { position:sticky; top:0; z-index:2; background:var(--card); border-bottom:0; box-shadow:inset 0 -1px 0 var(--rule) }
+  #tbl tr[data-ttl] { transition:background .12s }
+  #tbl tr[data-ttl]:hover, #tbl tr.hl { background:var(--tint) }
+  #graph g.hl .ring { stroke-width:5px }
+  #tbl td { white-space:nowrap }
+  .spark { display:block }
+  .lossw { display:inline-flex; align-items:center; gap:8px }
+  .lossbar { display:inline-block; width:44px; height:4px; border-radius:2px; background:var(--rule); overflow:hidden }
+  .lossbar i { display:block; height:100% }
+  .lossv { min-width:3.2em; display:inline-block; text-align:right }
+  .tip { position:fixed; z-index:50; pointer-events:none; min-width:170px; padding:10px 12px; border-radius:8px; font-size:12px;
+         background:var(--card); border:1px solid var(--rule); box-shadow:0 8px 24px rgba(0,0,0,.14) }
+  .tip .t { font:600 13px var(--mono); margin-bottom:6px }
+  .tip .row { display:flex; justify-content:space-between; gap:18px; color:var(--muted) }
+  .tip .row b { font:400 12px var(--mono); color:var(--ink); font-variant-numeric:tabular-nums }
+  .tip .chg { margin-top:6px; color:var(--accent-t); font-weight:600 }
+  .chartbox { position:relative; height:260px }
+
+  /* events */
+  #events td, #events th { white-space:normal }
+  #events .day th { padding:14px 10px 6px; font-size:11px; font-weight:600; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); border-bottom:1px solid var(--rule) }
+  #events tr.day:first-child th { padding-top:0 }
+  #events td { vertical-align:top }
+  #events .tm { color:var(--muted); width:1%; white-space:nowrap; font-size:12.5px }
+  .kind { font-weight:600; font-size:13px }
+  .dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:8px; background:var(--none) }
+  .k-route_change { background:var(--accent) } .k-anomaly { background:var(--mid) } .k-bottleneck { background:var(--slow) }
+  .msg { color:var(--ink); font-size:13px }
+
+  /* badges */
+  .tag { display:inline-block; padding:2px 9px; border-radius:10px; font-size:12px; margin:2px 4px 2px 0; background:rgba(214,69,69,.12); color:var(--slow-t) }
+  .ok { background:rgba(47,158,107,.14); color:var(--good-t) }
+  .lb { display:inline-flex; align-items:center; gap:6px; padding:2px 10px 2px 8px; border-radius:11px; font-size:12px; cursor:help; background:rgba(47,158,107,.14); color:var(--good-t) }
+  .lb::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor }
+  .lb-rate_limited { background:rgba(217,162,27,.16); color:var(--mid-t) }
+  .lb-silent { background:transparent; box-shadow:inset 0 0 0 1px var(--rule); color:var(--muted) }
+  .lb-real_loss { background:rgba(214,69,69,.12); color:var(--slow-t) }
+  .eng { display:inline-block; padding:2px 9px; border-radius:10px; font-size:12px; font-weight:500; background:transparent; box-shadow:inset 0 0 0 1px var(--rule); color:var(--muted) }
+  .eng-scapy { background:rgba(47,158,107,.14); color:var(--good-t); box-shadow:none } .eng-fallback { background:rgba(217,162,27,.16); color:var(--mid-t); box-shadow:none }
+  .det { display:inline-block; min-width:30px; text-align:center; padding:1px 6px; border-radius:8px; font-size:11px; margin-right:3px; cursor:help; background:transparent; box-shadow:inset 0 0 0 1px var(--rule); color:var(--muted) }
+  .det.warn { background:rgba(217,162,27,.16); color:var(--mid-t); box-shadow:none } .det.on { background:rgba(214,69,69,.12); color:var(--slow-t); box-shadow:none }
+  .det.bn { background:rgba(228,87,46,.12); color:var(--accent-t); box-shadow:none }
+  .pill { display:inline-block; padding:3px 12px; border-radius:12px; font-size:12.5px; font-weight:600; background:rgba(217,162,27,.16); color:var(--mid-t) }
+  .pill.ok { background:rgba(47,158,107,.14); color:var(--good-t) } .pill.chg { background:rgba(228,87,46,.12); color:var(--accent-t) }
+
+  /* compare */
+  .cmphead { display:flex; align-items:center; flex-wrap:wrap; gap:8px 14px; margin:0 0 12px; color:var(--ink) }
+  .cmp { --gap:28px; display:grid; grid-template-columns:1fr 1fr; gap:0 var(--gap); min-width:440px }
+  .cmp div { padding:5px 10px; border-bottom:1px solid var(--rule); min-height:30px; font-family:var(--mono); font-size:13px; font-variant-numeric:tabular-nums; border-radius:4px; position:relative }
+  .cmp .hd { color:var(--muted); font-weight:500; font-family:var(--sans); border-bottom-color:var(--ink) }
+  .cmp .same { color:var(--muted) }
+  .cmp .replaced { background:rgba(217,162,27,.16); color:var(--mid-t); box-shadow:inset 3px 0 0 var(--mid) }
+  .cmp .inserted { background:rgba(47,158,107,.14); color:var(--good-t); box-shadow:inset 3px 0 0 var(--good) }
+  .cmp .removed { background:rgba(214,69,69,.12); color:var(--slow-t); box-shadow:inset 3px 0 0 var(--slow) }
+  .cmp .star { font-style:italic }
+  .cmp .l:not(.hd)::after { content:""; position:absolute; left:100%; top:50%; width:var(--gap); border-top:1px solid var(--rule) }
+  .cmp .replaced.l::after { border-top:2px solid var(--mid) } .cmp .inserted.l::after { border-top:2px dashed var(--good) } .cmp .removed.l::after { border-top:2px dashed var(--slow) }
+
+  /* legends / keys */
+  .legend { display:inline-flex; align-items:center; gap:4px 12px; flex-wrap:wrap; margin-left:10px; font:400 12px var(--sans); color:var(--muted); vertical-align:middle }
+  .legend i { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px }
+  .legend .g { background:var(--good) } .legend .m { background:var(--mid) } .legend .s { background:var(--slow) } .legend .n { background:var(--none) }
+  .legend .v { background:var(--accent) }
+  .legend .kb { width:14px; height:7px; border-radius:2px; background:var(--none) } .legend .kt { width:2px; height:11px; border-radius:0; background:var(--ink); margin-right:6px }
+  .legend .kw { width:16px; height:0; border-radius:0; border-top:1px solid var(--ink); position:relative; top:-3px }
+  .ctl { font:400 12.5px var(--sans); color:var(--muted) }
+  .mrow { display:flex; align-items:center; gap:4px 14px; flex-wrap:wrap; border-bottom:1px solid var(--rule) }
+  .mrow:last-child { border-bottom:0 }
+
+  /* empty states, skeletons, notes */
+  .empty { display:flex; flex-direction:column; align-items:center; gap:10px; padding:26px 16px; text-align:center; color:var(--muted) }
+  .empty .ico { width:72px; height:44px; opacity:.9 }
+  .empty p { margin:0; max-width:46ch; font-size:13px }
+  .emptyrow td { border-bottom:0; white-space:normal !important }
+  .note { padding:10px 14px; border-left:4px solid var(--slow); background:var(--tint); border-radius:6px; color:var(--ink) }
+  .sk { display:inline-block; height:12px; width:70%; border-radius:6px; background:linear-gradient(90deg,var(--tint),rgba(128,128,128,.16),var(--tint)); background-size:200% 100%; animation:shimmer 1.3s linear infinite }
+  .skel td { border-bottom:1px solid var(--rule) } .skel td:nth-child(2) .sk { width:110px } .skel td:nth-child(5) .sk { width:64px } .skel td:nth-child(7) .sk { width:90px }
+  .skg { display:flex; align-items:center; padding:22px 0 24px }
+  .skg .circ { width:34px; height:34px; border-radius:50%; flex:none } .skg .line { width:72px; height:3px; flex:none; margin:0 6px } .skg .blk { width:130px; height:64px; border-radius:10px; flex:none }
+  @keyframes shimmer { from { background-position:200% 0 } to { background-position:-200% 0 } }
+  @media (prefers-reduced-motion: reduce) { .sk, .strip.loading .val, .strip.loading .sub { animation:none } #tbl tr[data-ttl] { transition:none } }
+
+  @media (max-width:899px) {
+    main { grid-template-columns:minmax(0,1fr); padding:0 16px 40px } main > [class] { grid-column:1 / -1 }   /* beats .c4/.c6/.c8 (0,1,0); plain `main > *` lost, so cards stayed side by side */
+    .inner { padding:0 16px } .bar { gap:10px 16px } .hero { flex-basis:100%; max-width:none; order:2 } .export { order:1 }
+    .strip { grid-template-columns:repeat(2,minmax(0,1fr)); padding:0 16px; gap:16px 0 }
+    .tile:nth-child(odd) { border-left:0; padding-left:0 } .tile:nth-child(even) { padding-left:16px }
+    .tile:last-child { grid-column:1 / -1; border-left:0; padding-left:0 }
+    .card { padding:16px } .chartbox { height:230px }
+  }
+
+  /* print: a clean black-on-white report */
+  @media print {
+    @page { margin:14mm }
+    :root { color-scheme:light; --paper:#fff; --card:#fff; --ink:#000; --muted:#333; --rule:#bbb; --accent-t:#000; --good-t:#000; --mid-t:#000; --slow-t:#000; --tint:transparent }
+    * { -webkit-print-color-adjust:exact; print-color-adjust:exact }
+    html,body { background:#fff !important; color:#000 !important; font-size:10.5pt }
+    header { position:static; border:0 }
+    .hero,.mon-ctl,.export,#status,#banner,.ctl,button,select,.tip { display:none !important }
+    .inner { padding:0 } .bar { padding:0 0 6px }
+    .printmeta { display:block; padding:0 0 8px; font:12pt var(--serif) }
+    .strip { padding:0; margin-top:6px } .val { font-size:22pt }
+    main { display:block; padding:0; margin-top:10px }
+    .stack { display:block }
+    .card { break-inside:avoid; page-break-inside:avoid; border:1px solid #999; border-radius:0; margin:0 0 10px; padding:10px 12px }
+    .card.breakable { break-inside:auto; page-break-inside:auto }
+    tr { break-inside:avoid }
+    .scroll,.scroll.tall { max-height:none !important; overflow:visible !important }
+    #graph,#aspath,#agg,#stab,#cmp { overflow:visible }
+    #graph svg,#aspath svg,#agg svg,canvas { max-width:100%; height:auto }
+    #tbl,#hist,.cmp { min-width:0 } #tbl th { position:static; box-shadow:inset 0 -1px 0 #999 } #tbl td { white-space:normal }
+    .tag,.lb,.det,.eng,.pill { background:none !important; box-shadow:none !important; color:#000 !important; border:1px solid #666 }
+    .cmp div { background:none !important; color:#000 !important }
+    .empty { padding:8px } .empty .ico { display:none }
+    a { color:#000 }
+  }
 </style>
 </head>
 <body>
 <header>
-  <h1>PATHVIZ</h1>
-  <input id="target" value="google.com" placeholder="hostname or IP" size="24" list="known">
-  <datalist id="known"></datalist>
-  <button class="p" id="go">Trace</button>
-  <span>Monitor every <input id="mins" type="number" min="1" value="5" style="width:60px"> min</span>
-  <button id="mon">Start monitoring</button>
-  <span id="status"></span>
+  <div class="inner">
+    <div class="bar">
+      <h1 class="brand">PATHVIZ</h1>
+      <div class="hero">
+        <input id="target" value="google.com" placeholder="hostname or IP" list="known" aria-label="Target hostname or IP" autocomplete="off" spellcheck="false">
+        <datalist id="known"></datalist>
+        <button class="p" id="go">Trace</button>
+      </div>
+      <div class="mon-ctl">
+        <span>Monitor every <input id="mins" type="number" min="1" value="5" aria-label="Minutes between monitor runs"> min</span>
+        <button id="mon">Start monitoring</button>
+      </div>
+      <details class="export">
+        <summary title="Download the run or history shown">Export</summary>
+        <div class="menu">
+          <button id="exp-run-csv">Run CSV</button>
+          <button id="exp-run-json">Run JSON</button>
+          <button id="exp-hist-csv">History CSV</button>
+          <button id="exp-svg">Download SVG</button>
+        </div>
+      </details>
+    </div>
+    <div id="status" role="status" aria-live="polite" aria-atomic="true"></div>
+    <div id="banner" class="banner" role="alert" hidden></div>
+    <div id="printmeta" class="printmeta"></div>
+  </div>
 </header>
+<section class="strip" aria-label="Run summary">
+  <div class="tile"><span class="lbl">Hops</span><span class="val" id="st-hops">-</span><span class="sub" id="st-hops-sub"></span></div>
+  <div class="tile"><span class="lbl">Final RTT</span><span class="val" id="st-rtt">-</span><span class="sub" id="st-rtt-sub"></span></div>
+  <div class="tile"><span class="lbl">Worst-hop loss</span><span class="val" id="st-loss">-</span><span class="sub" id="st-loss-sub"></span></div>
+  <div class="tile"><span class="lbl">Route stability</span><span class="val" id="st-stab">-</span><span class="sub" id="st-stab-sub"></span></div>
+  <div class="tile"><span class="lbl">Engine</span><span id="engine"><span class="eng eng-unknown">-</span></span></div>
+</section>
 <main>
-  <div class="card"><h2>Hop-by-hop path <span class="legend"><i style="background:#4ade80"></i>&lt;50 ms<i style="background:#facc15"></i>&lt;150 ms<i style="background:#f87171"></i>slow<i style="background:#9ca3af"></i>timeout</span></h2>
-    <div id="graph"></div></div>
-  <div class="card"><h2>Changes vs previous run</h2><div id="changes" style="color:var(--mut)">Run a trace to see changes.</div></div>
-  <div class="card"><h2>Latency to destination over time <small style="color:var(--mut)">(red = route changed, click a point to open that run)</small></h2>
-    <div style="height:240px"><canvas id="chart"></canvas></div></div>
-  <div class="card"><h2>Hop details</h2><div style="overflow-x:auto"><table id="tbl"></table></div></div>
-  <div class="card"><h2>Active monitors</h2><div id="monitors" class="mon" style="color:var(--mut)">None</div></div>
+  <div class="card c12"><h2>Hop-by-hop path <span class="legend"><span><i class="g"></i>&lt;50 ms</span><span><i class="m"></i>&lt;150 ms</span><span><i class="s"></i>slow</span><span><i class="n"></i>timeout</span><span><i class="v"></i>differs from previous run</span></span></h2>
+    <div id="graph"></div><div id="gtip" class="tip" hidden></div></div>
+  <div class="card c12"><h2>AS-level path <span class="legend"><span><i class="g"></i>&lt;10 ms added</span><span><i class="m"></i>&lt;50 ms</span><span><i class="s"></i>more</span><span><i class="n"></i>unknown</span></span>
+    <small>one block per network; &ldquo;+ms&rdquo; = latency this network added</small></h2>
+    <div id="aspath"></div></div>
+  <div class="card c8 breakable"><h2>Hop details <small>latency checks: MAD / z / 2&times; &mdash; red = flagged (2 runs in a row; 2&times; rule: 1 run), amber = over the threshold this run only</small></h2><div class="scroll tall"><table id="tbl"></table></div></div>
+  <div class="stack c4">
+    <div class="card"><h2>Events <small>route changes, latency anomalies, bottlenecks</small></h2><div class="scroll tall"><table id="events"></table></div></div>
+    <div class="card"><h2>Changes vs previous run</h2><div id="changes"></div></div>
+  </div>
+  <div class="card c6"><h2>Latency to destination over time <small>vermilion = route changed, click a point to open that run</small></h2>
+    <div class="chartbox" id="chartbox"><canvas id="chart"></canvas></div><div id="chart-empty" hidden></div></div>
+  <div class="card c6"><h2>Latency by hop <span class="legend"><span><i class="kb"></i>mean</span><span><i class="kt"></i>median</span><span><i class="kw"></i>min&ndash;max</span></span>
+    <small>whiskers and ticks appear when the run recorded every probe</small></h2>
+    <div class="chartbox" id="hopbox"><canvas id="hopchart"></canvas></div><div id="hop-empty" hidden></div></div>
+  <div class="card c12"><h2>Aggregated stability graph
+    <select id="glevel" aria-label="Graph level"><option value="as">AS level</option><option value="hop">Hop level</option></select>
+    <span class="ctl">last <input id="gruns" type="number" min="1" max="200" value="50" style="width:70px" aria-label="Number of runs"> runs</span>
+    <span class="legend"><span><i class="g"></i>&lt;50 ms</span><span><i class="m"></i>&lt;150 ms</span><span><i class="s"></i>slow</span><span><i class="n"></i>no data</span></span>
+    <small>thickness = how often the link was used, colour = median RTT</small></h2>
+    <div id="agg"></div></div>
+  <div class="card c6"><h2>Route stability <small>share of recent runs on the most common path</small></h2><div id="stab"></div></div>
+  <div class="card c6"><h2>Active monitors</h2><div id="monitors" class="mon"></div></div>
+  <div class="card c12 breakable"><h2>Run history <small>compare the run shown above with an earlier or later one</small></h2>
+    <div class="scroll"><table id="hist"></table></div>
+    <div id="cmp" style="margin-top:14px"></div></div>
 </main>
 <script>
 const $ = id => document.getElementById(id);
-let chart, current;
+let chart, hopChart, current, lastHistory = [], lastHops = [], printing = false;
 
 async function api(url, opt) {
   const r = await fetch(url, opt), j = await r.json();
@@ -51,80 +279,598 @@ async function api(url, opt) {
   return j;
 }
 const post = (url, body) => api(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
-const color = r => r == null ? "#9ca3af" : r < 50 ? "#4ade80" : r < 150 ? "#facc15" : "#f87171";
+const LAT = {good: "#2f9e6b", mid: "#d9a21b", slow: "#d64545", none: "#a8a29a"};   // latency colours (same in both themes)
+const ACCENT = "#e4572e";
+const color = r => r == null ? LAT.none : r < 50 ? LAT.good : r < 150 ? LAT.mid : LAT.slow;
+const lum = h => { const [r, g, b] = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255)
+  .map(c => c <= .03928 ? c / 12.92 : Math.pow((c + .055) / 1.055, 2.4)); return .2126 * r + .7152 * g + .0722 * b; };
+const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + .05) / (y + .05); };
+const onColor = c => contrast("#ffffff", c) >= contrast("#1c2430", c) ? "#ffffff" : "#1c2430";   // the more readable of white / ink on a latency fill
+
+// ---- Empty states, skeletons, error banners ----
+const ICONS = {
+  path: '<circle cx="9" cy="30" r="5"/><circle cx="29" cy="14" r="5"/><circle cx="47" cy="30" r="5"/><circle cx="64" cy="14" r="5" stroke-dasharray="2.5 2.5"/><path d="M14 30C21 30 22 14 24 14M34 14C41 14 40 30 42 30M52 30C58 30 58 14 59 14"/>',
+  branches: '<circle cx="9" cy="22" r="5"/><circle cx="62" cy="9" r="5"/><circle cx="62" cy="22" r="5"/><circle cx="62" cy="35" r="5"/><path d="M14 22C34 22 42 9 57 9M14 22H57M14 22C34 22 42 35 57 35"/>',
+  table: '<rect x="10" y="6" width="52" height="32" rx="4"/><path d="M10 15H62M10 24H62M10 32H62M28 15V38"/>',
+  timeline: '<path d="M20 6V38"/><circle cx="20" cy="12" r="3.5"/><circle cx="20" cy="22" r="3.5"/><circle cx="20" cy="32" r="3.5"/><path d="M30 12H58M30 22H48M30 32H54"/>',
+  chart: '<path d="M10 6V38H64"/><path d="M16 30L28 20L38 26L50 12L60 16"/><circle cx="50" cy="12" r="3"/>',
+  bars: '<path d="M10 6V38"/><path d="M10 12H46M10 22H34M10 32H56"/><path d="M52 8V16M30 18V26"/>',
+  history: '<circle cx="36" cy="22" r="15"/><path d="M36 13V22L43 26"/>',
+  pulse: '<path d="M6 24H20L26 10L36 36L44 18L48 24H66"/>',
+  diff: '<path d="M10 14H34M10 30H34M44 14H62M44 30H62M38 22H42"/><path d="M40 20L42 22L40 24"/>'};
+const empty = (icon, text) => `<div class="empty"><svg class="ico" viewBox="0 0 72 44" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[icon]}</svg><p>${esc(text)}</p></div>`;
+const emptyRow = (cols, icon, text) => `<tr class="emptyrow"><td colspan="${cols}">${empty(icon, text)}</td></tr>`;
+const EMPTY = {
+  graph: ["path", "Enter a target above and press Trace to map its route."],
+  aspath: ["branches", "Run a trace to see which networks your packets cross."],
+  tbl: ["table", "No hops yet. Run a trace to fill this table."],
+  events: ["timeline", "No events yet. Route changes and latency anomalies will show up here."],
+  changes: ["diff", "Run a trace to see what changed since the previous one."],
+  stab: ["branches", "Not enough runs yet. Trace this target again to measure stability."],
+  agg: ["branches", "No runs yet. Trace this target a few times to see how stable its route is."],
+  chart: ["chart", "No runs yet. Your latency history will build up here."],
+  hop: ["bars", "No hop latency to chart yet. Run a trace first."],
+  hist: ["history", "No runs yet. Press Trace to record the first one."],
+  cmp: ["diff", "Choose \u201cCompare with\u2026\u201d on a run above to see how the two paths differ."],
+  monitors: ["pulse", "No monitors running. Set an interval in the header and press Start monitoring."]};
+const emptyOf = k => empty(...EMPTY[k]);
+function emptyGraph() { graphState = {hops: [], changed: new Set(), drawn: false}; $("graph").innerHTML = emptyOf("graph"); }
+function initEmpty() {
+  emptyGraph();
+  for (const k of ["aspath", "changes", "stab", "agg", "cmp", "monitors"]) $(k).innerHTML = emptyOf(k);
+  $("tbl").innerHTML = TBL_HEAD + emptyRow(8, ...EMPTY.tbl);
+  $("events").innerHTML = emptyRow(2, ...EMPTY.events);
+  $("hist").innerHTML = emptyRow(4, ...EMPTY.hist);
+  chartBox("chartbox", "chart-empty", false, "chart"); chartBox("hopbox", "hop-empty", false, "hop");
+}
+function chartBox(boxId, emptyId, ok, key) {       // show the canvas box, or an empty state in its place
+  $(boxId).hidden = !ok; $(emptyId).hidden = ok;
+  if (!ok) $(emptyId).innerHTML = emptyOf(key);
+}
+
+const skelRows = n => Array.from({length: n}, () => `<tr class="skel">${'<td><span class="sk"></span></td>'.repeat(8)}</tr>`).join("");
+const skelGraph = () => '<div class="skg" aria-hidden="true">' + '<span class="sk circ"></span><span class="sk line"></span>'.repeat(6) + '<span class="sk circ"></span></div>';
+const skelBlocks = () => '<div class="skg" aria-hidden="true"><span class="sk blk"></span><span class="sk line"></span><span class="sk blk"></span><span class="sk line"></span><span class="sk blk"></span></div>';
+function setBusy(on) {
+  document.querySelector(".strip").classList.toggle("loading", on); $("graph").setAttribute("aria-busy", on);
+  if (on) { $("graph").innerHTML = skelGraph(); $("tbl").innerHTML = TBL_HEAD + skelRows(5); }
+}
+function restoreView() {                            // after a failed trace: bring back what was on screen
+  if (current) { drawGraph(current.hops, changedTtls(current)); drawStats(current); drawTable(current.hops, current.bottleneck); }
+  else { emptyGraph(); $("tbl").innerHTML = TBL_HEAD + emptyRow(8, ...EMPTY.tbl); }
+}
+
+function friendly(e) {
+  const m = e && e.message ? e.message : typeof e === "string" ? e : e && typeof e === "object" ? JSON.stringify(e) : String(e);
+  if (e instanceof TypeError || /failed to fetch|networkerror|load failed/i.test(m))
+    return "We couldn\u2019t reach the PathViz server. Check that it is still running, then try again.";
+  if (e instanceof SyntaxError) return "The server sent a reply we couldn\u2019t read. Please try again.";
+  if (/connection was lost/i.test(m)) return "The live connection dropped before the trace finished. Try again in a moment.";
+  const s = m.replace(/^error:\s*/i, "").trim();
+  return s ? s.charAt(0).toUpperCase() + s.slice(1) + (/[.!?]$/.test(s) ? "" : ".") : "Something went wrong. Please try again.";
+}
+function hideBanner() { const b = $("banner"); b.hidden = true; b.replaceChildren(); }
+function showError(title, e, retry) {
+  const b = $("banner"); b.replaceChildren();
+  const box = document.createElement("div"), t = document.createElement("strong"), d = document.createElement("span");
+  box.className = "bmsg"; t.textContent = title; d.textContent = friendly(e); box.append(t, d); b.append(box);
+  if (retry) { const r = document.createElement("button"); r.textContent = "Try again"; r.onclick = () => { hideBanner(); retry(); }; b.append(r); }
+  const x = document.createElement("button"); x.className = "x"; x.textContent = "\u00d7"; x.setAttribute("aria-label", "Dismiss"); x.onclick = hideBanner;
+  b.append(x); b.hidden = false;
+}
+const errNote = (title, e) => `<div class="note" role="alert"><strong>${esc(title)}</strong> ${esc(friendly(e))}</div>`;
 
 async function trace() {
   const t = $("target").value.trim();
-  $("status").textContent = "Tracing… (can take up to 30 s)"; $("go").disabled = true;
-  try { show(await post("/api/trace", {target: t})); await refresh(t); $("status").textContent = ""; }
-  catch (e) { $("status").textContent = "Error: " + e; }
-  $("go").disabled = false;
+  hideBanner(); $("status").textContent = "Tracing… (can take up to 30 s)"; $("go").disabled = true; setBusy(true);
+  let ok = false;
+  try {
+    // Live mode: start a job, append hop rows as the server streams them, then load the full run.
+    // Without EventSource the plain request is used; a backend that predates ?async=1 ignores it
+    // and answers with the finished run (no "job" key), which is shown exactly as before.
+    const r = await post(typeof EventSource === "undefined" ? "/api/trace" : "/api/trace?async=1", {target: t});
+    show(r.job ? await api("/api/run/" + await streamHops(r.job)) : r); ok = true;
+    $("status").textContent = "Trace complete: " + (current.hops.length) + " hops.";
+    try { await refresh(t); } catch (e) { showError("The trace finished, but the history couldn\u2019t be refreshed.", e); }
+  }
+  catch (e) { $("status").textContent = ""; showError(`Couldn\u2019t trace ${t || "that target"}.`, e, trace); }
+  setBusy(false); if (!ok) restoreView(); $("go").disabled = false;
+}
+
+// ---- Live hops (events: /api/trace/<job>/events, a Server-Sent Events stream) ----
+// Behind a buffering proxy (e.g. the Vercel rewrite) the rows may all arrive at the end instead.
+const liveRow = h => `<tr data-ttl="${esc(h.ttl)}"><td class="num mono">${esc(h.ttl)}</td><td class="mono">${esc(h.ip || "*")}</td><td class="num mono">${rttText(h)}</td>${lossCell(h)}<td>${spark(h)}</td>
+  <td colspan="3" style="color:var(--muted)">waiting for the full result…</td></tr>`;
+
+function streamHops(job) {                       // resolves with the run id, rejects with a message
+  return new Promise((resolve, reject) => {
+    const es = new EventSource("/api/trace/" + encodeURIComponent(job) + "/events"), hops = [];
+    $("tbl").innerHTML = TBL_HEAD + skelRows(4);
+    es.addEventListener("hop", e => {
+      hops.push(JSON.parse(e.data));
+      $("tbl").innerHTML = TBL_HEAD + hops.map(liveRow).join("");
+      drawGraph(hops); drawStats({hops});        // the path card is at the top of the page: live progress where it is seen
+      $("status").textContent = `Tracing… ${hops.length} hop${hops.length === 1 ? "" : "s"} so far`;
+    });
+    es.addEventListener("done", e => { es.close(); resolve(JSON.parse(e.data).run); });
+    es.addEventListener("error", e => {          // our own "error" event carries data; a dropped connection does not
+      if (e.data) { es.close(); reject(JSON.parse(e.data).error); }
+      else if (es.readyState === EventSource.CLOSED) reject("the live connection was lost");
+      else $("status").textContent = "Connection interrupted, reconnecting…";    // EventSource retries by itself and resumes
+    });
+  });
+}
+
+const ENGINES = {scapy: ["Scapy engine", "Traced with the raw-packet Scapy engine"],
+                 fallback: ["OS tracert", "Traced with the operating system's traceroute tool"]};
+function drawEngine(engine) {                       // unknown = old run or an engine we do not know
+  const [text, tip] = ENGINES[engine] || ["unknown", "The engine for this run was not recorded"];
+  $("engine").innerHTML = `<span class="eng eng-${ENGINES[engine] ? esc(engine) : "unknown"}" title="${esc(tip)}">${text}</span>`;
 }
 
 function show(d) {
-  current = d; $("target").value = d.target;
-  drawGraph(d.hops); drawTable(d.hops);
+  current = d; $("target").value = d.target; drawEngine(d.engine);
+  $("printmeta").textContent = `Trace report · ${d.target} · run #${d.id} · ${new Date(d.ts * 1000).toLocaleString()}`;
+  drawGraph(d.hops, changedTtls(d)); drawStats(d); drawTable(d.hops, d.bottleneck); drawStab(d.stability); drawHopChart(d.hops);
+  drawAsPath(d.id);
+  const routeTags = d.route_diff
+    ? d.route_diff.filter(o => o.cost >= 1).map(o => {          // cheap "*" edits are not route changes
+        const n = (o.new_index ?? o.old_index) + 1;
+        return o.kind === "replaced" ? `Hop ${n}: ${o.old} → ${o.new}` : o.kind === "inserted" ? `New hop ${n}: ${o.new}` : `Hop ${n} (${o.old}) removed`;
+      })
+    : d.changes.map(c => c[0] === "length" ? `Path length ${c[1]} → ${c[2]} hops` : `Hop ${c[0]}: ${c[1]} → ${c[2]}`);
   const tags = [
-    ...d.changes.map(c => c[0] === "length" ? `Path length ${c[1]} → ${c[2]} hops` : `Hop ${c[0]}: ${c[1]} → ${c[2]}`).map(s => `<span class="tag">${s}</span>`),
+    ...routeTags.map(s => `<span class="tag">${esc(s)}</span>`),
     ...d.spikes.map(s => `<span class="tag">Latency spike at hop ${s[0]}: ${s[1].toFixed(0)} → ${s[2].toFixed(0)} ms</span>`)];
   $("changes").innerHTML = tags.join("") || '<span class="tag ok">No route changes or latency spikes</span>';
 }
 
-function drawGraph(hops) {
-  const step = 96, W = Math.max(700, (hops.length + 1) * step), H = 170;
-  const nodes = [{ttl: 0, ip: "You", rtt: 0, you: true}, ...hops];
-  const svg = d3.select("#graph").html("").append("svg").attr("width", W).attr("height", H);
-  const x = i => 50 + i * step, y = i => 70 + (i % 2) * 28;
-  svg.selectAll("line").data(nodes.slice(1)).join("line")
-    .attr("x1", (_, i) => x(i)).attr("y1", (_, i) => y(i)).attr("x2", (_, i) => x(i + 1)).attr("y2", (_, i) => y(i + 1))
-    .attr("stroke", "#9ca3af").attr("stroke-width", 2).attr("stroke-dasharray", d => d.ip ? null : "4 4");
-  const g = svg.selectAll("g").data(nodes).join("g").attr("transform", (_, i) => `translate(${x(i)},${y(i)})`);
-  g.append("circle").attr("r", 16).attr("fill", d => d.you ? "#60a5fa" : color(d.rtt)).attr("stroke", "#0003");
-  g.append("text").attr("text-anchor", "middle").attr("dy", 4).attr("font-size", 11).attr("fill", "#111").text(d => d.you ? "me" : d.ttl);
-  g.append("text").attr("text-anchor", "middle").attr("y", 36).attr("font-size", 10).attr("fill", "currentColor").text(d => d.you ? "" : d.ip || "*");
-  g.append("text").attr("text-anchor", "middle").attr("y", 48).attr("font-size", 10).attr("fill", "#8b95a5")
-    .text(d => d.you ? "" : d.rtt == null ? "timeout" : d.rtt.toFixed(0) + " ms");
-  g.append("text").attr("text-anchor", "middle").attr("y", -24).attr("font-size", 10).attr("fill", "#8b95a5")
-    .text(d => d.geo ? d.geo.country : "");
-  g.append("title").text(d => d.you ? "Your machine" : `${d.ip || "No reply"}\n${d.geo ? d.geo.isp + " (" + d.geo.country + ")" : ""}`);
+// ---- Path graph: curved links, ring nodes, hover tooltip ----
+// The SVG carries only inline fills/strokes (no CSS variables) so "Download SVG" yields a readable standalone file.
+const PAL = {
+  light: {ink: "#1c2430", muted: "#6b6f76", card: "#fffdfa", link: "#cfc8bc", rule: "#e6e1d8"},
+  dark:  {ink: "#e8e4dc", muted: "#9a9ba0", card: "#1a1e25", link: "#4a4f58", rule: "#2c3038"}};
+const MONO = "ui-monospace,SFMono-Regular,Menlo,Consolas,monospace";
+const SANS = "system-ui,-apple-system,'Segoe UI',Roboto,sans-serif";
+const darkNow = () => !printing && !!(window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);   // printing is always light
+const scheme = () => darkNow() ? "dark" : "light";
+let graphState = {hops: [], changed: new Set(), drawn: false};
+const fmtMs = v => v == null || isNaN(v) ? "-" : (+v).toFixed(1) + " ms";
+const fmtPct = v => v == null || isNaN(v) ? "-" : +(+v).toFixed(1) + "%";
+
+// TTLs whose hop differs from the previous run (route_diff when present, else the legacy changes list)
+function changedTtls(d) {
+  const out = new Set(), hops = d.hops || [];
+  if (d.route_diff) {
+    d.route_diff.filter(o => o.cost >= 1 && o.kind !== "removed").forEach(o => {   // a removed hop has no node in this run
+      const h = hops[o.new_index]; if (h) out.add(h.ttl);
+    });
+  } else (d.changes || []).forEach(c => { if (typeof c[0] === "number") out.add(c[0]); });
+  return out;
 }
 
-function drawTable(hops) {
-  $("tbl").innerHTML = "<tr><th>Hop</th><th>IP</th><th>RTT</th><th>Country</th><th>ISP / network</th></tr>" +
-    hops.map(h => `<tr><td>${h.ttl}</td><td>${h.ip || "*"}</td><td>${h.rtt == null ? "timeout" : h.rtt.toFixed(1) + " ms"}</td>
-      <td>${h.geo ? h.geo.country : "-"}</td><td>${h.geo ? h.geo.isp : "-"}</td></tr>`).join("");
+function buildGraph(host, hops, changed, pal, interactive) {
+  const step = 120, R = 17, W = Math.max(700, (hops.length + 1) * step), H = 168;
+  const nodes = [{ttl: 0, you: true}, ...hops];
+  const x = i => 62 + i * step, y = i => 62 + (i % 2) * 26;
+  const timeout = d => !d.you && !d.ip;
+  const svg = host.append("svg").attr("xmlns", "http://www.w3.org/2000/svg").attr("width", W).attr("height", H)
+    .attr("viewBox", `0 0 ${W} ${H}`).attr("font-family", SANS);
+  const link = d3.linkHorizontal().x(p => p[0]).y(p => p[1]);
+  svg.append("g").selectAll("path").data(nodes.slice(1)).join("path")
+    .attr("d", (_, i) => link({source: [x(i) + R, y(i)], target: [x(i + 1) - R, y(i + 1)]}))
+    .attr("fill", "none").attr("stroke", pal.link).attr("stroke-width", 1.75)
+    .attr("stroke-dasharray", d => timeout(d) ? "4 4" : null);
+  const g = svg.append("g").selectAll("g").data(nodes).join("g")
+    .attr("transform", (_, i) => `translate(${x(i)},${y(i)})`).attr("data-ttl", d => d.ttl);
+  if (interactive) g.append("rect").attr("x", -step / 2 + 8).attr("y", -R - 6).attr("width", step - 16).attr("height", 2 * R + 40)
+    .attr("fill", pal.card).attr("fill-opacity", 0).style("cursor", "default");
+  g.append("circle").attr("class", "ring").attr("r", R).attr("fill", pal.card)
+    .attr("stroke", d => d.you ? pal.ink : timeout(d) ? LAT.none : color(d.rtt))
+    .attr("stroke-width", d => d.you ? 1.5 : 3).attr("stroke-dasharray", d => timeout(d) ? "3 3" : null);
+  g.append("text").attr("text-anchor", "middle").attr("dy", "0.35em").attr("font-size", d => d.you ? 11 : 12)
+    .attr("font-weight", 600).attr("font-family", MONO).attr("fill", pal.ink).text(d => d.you ? "you" : d.ttl);
+  g.append("text").attr("text-anchor", "middle").attr("y", R + 17).attr("font-size", 11)
+    .attr("font-family", MONO).attr("fill", pal.ink).text(d => d.you ? "" : clip(d.ip || "*", 18));
+  g.append("text").attr("text-anchor", "middle").attr("y", R + 31).attr("font-size", 11).attr("fill", pal.muted)
+    .text(d => d.you ? "" : d.rtt == null ? "timeout"
+      : d.rtt.toFixed(0) + " ms" + (d.geo && d.geo.country ? " · " + d.geo.country : ""));
+  g.filter(d => !d.you && changed && changed.has(d.ttl)).append("circle")        // vermilion: differs from the previous run
+    .attr("cx", R * 0.74).attr("cy", -R * 0.74).attr("r", 4.5).attr("fill", ACCENT).attr("stroke", pal.card).attr("stroke-width", 1.5);
+  return svg;
+}
+
+function drawGraph(hops, changed) {
+  graphState = {hops, changed: changed || new Set(), drawn: true};
+  const host = d3.select("#graph").html("");
+  const svg = buildGraph(host, hops, graphState.changed, PAL[scheme()], true);
+  const tip = $("gtip");
+  const row = (k, v) => { const r = document.createElement("div"); r.className = "row";
+    const a = document.createElement("span"), b = document.createElement("b"); a.textContent = k; b.textContent = v;
+    r.append(a, b); return r; };
+  const move = e => { const w = tip.offsetWidth, h = tip.offsetHeight;
+    tip.style.left = Math.max(8, Math.min(e.clientX + 14, innerWidth - w - 8)) + "px";
+    tip.style.top = Math.max(8, Math.min(e.clientY + 14, innerHeight - h - 8)) + "px"; };
+  svg.selectAll("g > g").on("mouseenter", (e, d) => {
+    tip.replaceChildren();
+    const t = document.createElement("div"); t.className = "t";
+    t.textContent = d.you ? "Your machine" : d.ip || "No reply"; tip.append(t);
+    if (!d.you) {
+      const geo = d.geo || {};
+      tip.append(row("Hop", d.ttl), row("ISP", geo.isp || "-"), row("Loss", fmtPct(d.loss_pct)),
+                 row("Median", fmtMs(d.median)), row("Jitter", fmtMs(d.jitter)));
+      if (graphState.changed.has(d.ttl)) { const c = document.createElement("div"); c.className = "chg";
+        c.textContent = "Differs from previous run"; tip.append(c); }
+    }
+    tip.hidden = false; move(e); if (!d.you) hlRow(d.ttl);
+  }).on("mousemove", move).on("mouseleave", () => { tip.hidden = true; clearHl(); });
+}
+
+// Hover link between the table and the graph: a row lights its node, a node lights its row
+function clearHl() { document.querySelectorAll("#tbl tr.hl").forEach(r => r.classList.remove("hl"));
+  d3.selectAll("#graph g.hl").classed("hl", false); }
+function hlRow(ttl) { clearHl(); const r = document.querySelector(`#tbl tr[data-ttl="${ttl}"]`); if (r) r.classList.add("hl"); }
+function hlNode(ttl) { clearHl(); d3.selectAll("#graph svg g > g").filter(d => d.ttl === ttl).classed("hl", true); }
+
+function drawStats(d) {
+  const hops = d.hops || [], replied = hops.filter(h => h.rtt != null), last = replied[replied.length - 1];
+  const withLoss = hops.filter(h => h.loss_pct != null);
+  const worst = withLoss.reduce((m, h) => !m || h.loss_pct > m.loss_pct ? h : m, null);
+  const set = (id, v) => { $(id).textContent = v; };
+  set("st-hops", hops.length ? hops.length : "-");
+  set("st-hops-sub", d.target ? "to " + d.target : "");
+  set("st-rtt", last ? last.rtt.toFixed(1) : "-");
+  set("st-rtt-sub", last ? "ms at hop " + last.ttl : "");
+  set("st-loss", worst ? +worst.loss_pct.toFixed(1) + "%" : "-");
+  set("st-loss-sub", worst ? (worst.loss_pct > 0 ? "at hop " + worst.ttl : "no loss measured") : "");
+  const s = d.stability, ok = s && s.score != null;
+  set("st-stab", ok ? Math.round(s.score * 100) + "%" : "-");
+  set("st-stab-sub", ok ? "of last " + s.n_runs + " run" + (s.n_runs === 1 ? "" : "s") : "");
+}
+
+// ---- AS-level path: one block per AS (data: /api/run/<id>/aspath) ----
+const deltaColor = d => d == null ? LAT.none : d < 10 ? LAT.good : d < 50 ? LAT.mid : LAT.slow;
+const clip = (s, n) => s.length > n ? s.slice(0, n - 1) + "…" : s;
+const ms = d => d == null ? "n/a" : (d > 0 ? "+" : "") + d.toFixed(0) + " ms";
+
+async function drawAsPath(rid) {
+  const box = $("aspath");
+  box.innerHTML = skelBlocks();
+  let blocks;
+  try { blocks = (await api("/api/run/" + rid + "/aspath")).blocks; }
+  catch (e) { if (current && current.id === rid) box.innerHTML = errNote("AS path unavailable.", e); return; }
+  if (!current || current.id !== rid) return;            // another run was opened meanwhile
+  if (!blocks.length) { box.innerHTML = empty("branches", "No hops answered, so there is no AS path to show."); return; }
+  const bw = 156, gap = 44, bh = 92, W = 20 + blocks.length * (bw + gap), H = bh + 24;
+  const x = i => 10 + i * (bw + gap);
+  box.textContent = "";
+  const svg = d3.select(box).append("svg").attr("width", W).attr("height", H).attr("viewBox", `0 0 ${W} ${H}`);
+  svg.append("defs").append("marker").attr("id", "arrow").attr("viewBox", "0 0 10 10").attr("refX", 9).attr("refY", 5)
+    .attr("markerWidth", 7).attr("markerHeight", 7).attr("orient", "auto")
+    .append("path").attr("d", "M0,0 L10,5 L0,10 z").attr("fill", "#a8a29a");
+  svg.selectAll("line").data(blocks.slice(1)).join("line")
+    .attr("x1", (_, i) => x(i) + bw).attr("x2", (_, i) => x(i + 1) - 2).attr("y1", 12 + bh / 2).attr("y2", 12 + bh / 2)
+    .attr("stroke", "#a8a29a").attr("stroke-width", 2).attr("marker-end", "url(#arrow)");
+  const g = svg.selectAll("g").data(blocks).join("g").attr("transform", (_, i) => `translate(${x(i)},12)`);
+  const real = b => b.kind === "as";
+  g.append("rect").attr("width", bw).attr("height", bh).attr("rx", 10)
+    .attr("fill", b => real(b) ? deltaColor(b.latency_delta) : null).style("fill", b => real(b) ? null : "var(--rule)")
+    .attr("stroke", "#0003").attr("stroke-dasharray", b => real(b) ? null : "5 4");
+  const line = (y, f, size, bold) => g.append("text").attr("x", 10).attr("y", y).attr("font-size", size)
+    .attr("font-weight", bold ? 600 : 400)
+    .attr("fill", b => real(b) ? onColor(deltaColor(b.latency_delta)) : null).style("fill", b => real(b) ? null : "var(--ink)").text(f);          // .text() never parses HTML
+  line(22, b => b.asn != null ? "AS" + b.asn : b.label, 13, true);
+  line(40, b => b.asn != null ? clip(b.as_name || "", 22) : "", 11);
+  line(58, b => (b.entry_ttl === b.exit_ttl ? "hop " + b.entry_ttl : "hops " + b.entry_ttl + "–" + b.exit_ttl)
+                + (b.hop_count > 1 ? " (" + b.hop_count + ")" : ""), 11);
+  line(76, b => ms(b.latency_delta) + (b.hop_count > 1 && b.internal_delta != null ? "  · inside " + ms(b.internal_delta) : ""), 11, true);
+  g.append("title").text(b => `${b.label}\nentry hop ${b.entry_ttl} (${b.entry_rtt == null ? "n/a" : b.entry_rtt.toFixed(1) + " ms"}), `
+    + `exit hop ${b.exit_ttl} (${b.exit_rtt == null ? "n/a" : b.exit_rtt.toFixed(1) + " ms"})\nadded to path: ${ms(b.latency_delta)}\n${b.ips.join(", ")}`);
+}
+
+// ---- Aggregated stability graph (data: /api/graph/<target>) ----
+async function drawAggGraph(t) {
+  t = t || $("target").value.trim();
+  const box = $("agg");
+  if (!t) return;
+  const level = $("glevel").value, runs = Math.min(200, Math.max(1, +$("gruns").value || 50));
+  let gr;
+  try { gr = await api(`/api/graph/${encodeURIComponent(t)}?level=${level}&runs=${runs}`); }
+  catch (e) { box.innerHTML = errNote("Graph unavailable.", e); return; }
+  if (t !== $("target").value.trim()) return;             // the user moved on to another target
+  if (!gr.n_runs) { box.innerHTML = emptyOf("agg"); return; }
+
+  const colW = level === "hop" ? 112 : 176, rowH = 56, padX = 50, padY = 30;
+  const byLayer = d3.group(gr.nodes, n => n.layer), layers = [...byLayer.keys()].sort((a, b) => a - b);
+  const maxN = d3.max(byLayer.values(), v => v.length);
+  layers.forEach((l, ci) => byLayer.get(l).sort((a, b) => b.count - a.count || a.id.localeCompare(b.id))
+    .forEach((n, i, arr) => { n.x = padX + ci * colW; n.y = padY + (maxN - arr.length) * rowH / 2 + i * rowH; }));
+  const W = padX * 2 + (layers.length - 1) * colW + 90, H = padY * 2 + (maxN - 1) * rowH + 24;
+  const byId = new Map(gr.nodes.map(n => [n.id, n]));
+  const width = d3.scaleSqrt().domain([0, 1]).range([1.5, 16]);      // thickness = share of runs
+  const link = d3.linkHorizontal().x(p => p[0]).y(p => p[1]);
+  const pct = f => Math.round(f * 100) + "%";
+
+  box.style.color = ""; box.textContent = "";
+  const svg = d3.select(box).append("svg").attr("width", W).attr("height", H).attr("viewBox", `0 0 ${W} ${H}`);
+  svg.append("g").selectAll("path").data([...gr.edges].sort((a, b) => b.count - a.count)).join("path")   // thick first, thin on top
+    .attr("d", e => link({source: [byId.get(e.source).x, byId.get(e.source).y], target: [byId.get(e.target).x, byId.get(e.target).y]}))
+    .attr("fill", "none").attr("stroke", e => color(e.median_rtt)).attr("stroke-width", e => width(e.frequency))
+    .attr("stroke-opacity", .75)
+    .on("mouseenter", function () { d3.select(this).attr("stroke-opacity", 1); })
+    .on("mouseleave", function () { d3.select(this).attr("stroke-opacity", .75); })
+    .append("title").text(e => `${byId.get(e.source).label} → ${byId.get(e.target).label}\nused in ${e.count} of ${gr.n_runs} runs (${pct(e.frequency)})\n`
+      + `median RTT ${e.median_rtt == null ? "n/a" : e.median_rtt.toFixed(1) + " ms"}`);
+  const g = svg.append("g").selectAll("g").data(gr.nodes).join("g").attr("transform", n => `translate(${n.x},${n.y})`);
+  g.append("circle").attr("r", n => 5 + 6 * n.frequency).attr("fill", n => n.id === "src" ? "currentColor" : color(n.median_rtt)).attr("stroke", "#0004");
+  g.append("text").attr("text-anchor", "middle").attr("y", n => 5 + 6 * n.frequency + 13).attr("font-size", 11)
+    .attr("fill", "currentColor").text(n => clip(n.label, level === "hop" ? 16 : 24));
+  g.append("title").text(n => `${n.label}\nin ${n.count} of ${gr.n_runs} runs (${pct(n.frequency)})\nmedian RTT ${n.median_rtt == null ? "n/a" : n.median_rtt.toFixed(1) + " ms"}`);
+}
+
+const LABELS = {normal: "normal", rate_limited: "rate limited", silent: "silent", real_loss: "real loss"};
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const badge = h => h.label
+  ? `<span class="lb lb-${esc(h.label)}" title="${esc(h.label_reason || "")}">${LABELS[h.label] || esc(h.label)}</span>` : "-";
+
+const DET = [["mad", "MAD", "Robust z-score (median / MAD)"], ["zscore", "z", "Mean / stddev z-score"],
+             ["ratio", "2×", "Old rule: more than 2× the previous run"]];
+function dets(h, bn) {
+  const d = h.detectors || {};
+  let out = DET.map(([k, lab, name]) => {
+    const x = d[k];
+    if (!x) return `<span class="det" title="${esc(name)}: no data">${lab}</span>`;
+    const sc = x.score == null ? "not enough history" : k === "ratio" ? x.score.toFixed(2) + "× the previous run" : "score " + x.score.toFixed(1);
+    const note = x.flagged ? " (flagged)" : x.exceeds ? " (over the threshold this run only)" : "";
+    return `<span class="det ${x.flagged ? "on" : x.exceeds ? "warn" : ""}" title="${esc(name + ": " + sc + note)}">${lab}</span>`;
+  }).join("");
+  if (bn && bn.ttl === h.ttl)
+    out += `<span class="det bn" title="${esc(`Bottleneck: latency steps up by ${bn.step_ms.toFixed(0)} ms here (${bn.before_ms.toFixed(0)} → ${bn.after_ms.toFixed(0)} ms) and stays up on every later hop`)}">bottleneck</span>`;
+  return out;
+}
+
+const TBL_HEAD = '<tr><th class="num">Hop</th><th>IP</th><th class="num">RTT</th><th class="num">Loss</th><th>Probes</th><th>Status</th><th>Latency checks</th><th>Network</th></tr>';
+const rttText = h => h.rtt == null ? "timeout" : h.rtt.toFixed(1) + " ms";
+const lossCell = h => {                          // thin bar + number; "-" on old runs that never recorded loss
+  const v = h.loss_pct;
+  if (v == null || isNaN(v)) return '<td class="num mono">-</td>';
+  const c = v <= 0 ? LAT.good : v < 20 ? LAT.mid : LAT.slow;
+  return `<td class="num"><span class="lossw" title="${esc(fmtPct(v))} of probes lost"><span class="lossbar"><i style="width:${Math.min(100, Math.max(0, v))}%;background:${c}"></i></span><span class="mono lossv">${esc(fmtPct(v))}</span></span></td>`;
+};
+function spark(h) {                              // one dot per probe, joined where consecutive; hollow dot = no reply
+  const r = h.rtts;
+  if (!Array.isArray(r) || !r.length) return "-";
+  const vals = r.filter(v => v != null), W = 72, H = 22, pad = 4, n = r.length;
+  const lo = vals.length ? Math.min(...vals) : 0, span = vals.length ? Math.max(...vals) - lo : 0;
+  const px = i => n === 1 ? W / 2 : pad + i * (W - 2 * pad) / (n - 1);
+  const py = v => span === 0 ? H / 2 : H - pad - (v - lo) / span * (H - 2 * pad);
+  const mean = h.mean ?? h.rtt ?? (vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null), col = color(mean);
+  let d = "", pen = false, marks = "";
+  r.forEach((v, i) => {
+    if (v == null) { pen = false; marks += `<circle cx="${px(i).toFixed(1)}" cy="${H - pad}" r="2" fill="none" stroke="${LAT.none}" stroke-width="1.2"/>`; return; }
+    d += (pen ? "L" : "M") + px(i).toFixed(1) + " " + py(v).toFixed(1); pen = true;
+    marks += `<circle cx="${px(i).toFixed(1)}" cy="${py(v).toFixed(1)}" r="1.9" fill="${col}"/>`;
+  });
+  const label = "Probes: " + r.map(v => v == null ? "*" : v.toFixed(1)).join(", ") + " ms";
+  return `<svg class="spark" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}"><title>${esc(label)}</title>${d ? `<path d="${d}" fill="none" stroke="${col}" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>` : ""}${marks}</svg>`;
+}
+const network = h => !h.geo ? "-" : esc(h.geo.isp ?? "-") + (h.geo.country ? ` <span style="color:var(--muted)">\u00b7 ${esc(h.geo.country)}</span>` : "");
+const hopRow = (h, bn) => `<tr data-ttl="${esc(h.ttl)}"><td class="num mono">${esc(h.ttl)}</td><td class="mono">${esc(h.ip || "*")}</td><td class="num mono">${rttText(h)}</td>${lossCell(h)}<td>${spark(h)}</td>
+  <td>${badge(h)}</td><td>${dets(h, bn)}</td><td>${network(h)}</td></tr>`;
+function drawTable(hops, bottleneck) {
+  $("tbl").innerHTML = TBL_HEAD + (hops.length ? hops.map(h => hopRow(h, bottleneck)).join("") : emptyRow(8, ...EMPTY.tbl));
+}
+
+function drawStab(s) {
+  if (!s || s.score == null) { $("stab").innerHTML = emptyOf("stab"); return; }
+  const modal = s.modal_path.join("|");
+  $("stab").innerHTML = `<p style="margin:0 0 8px"><b>${Math.round(s.score * 100)}%</b> of the last ${s.n_runs} run${s.n_runs === 1 ? "" : "s"} followed the most common path.</p>` +
+    "<table><tr><th>Share</th><th>Runs</th><th>Path</th></tr>" +
+    s.paths.slice(0, 5).map(p => `<tr><td class="mono">${Math.round(p.fraction * 100)}%</td><td class="mono">${p.count}</td>
+      <td>${esc(p.path.join(" → ") || "(no hops)")}${p.path.join("|") === modal ? " <b>(most common)</b>" : ""}</td></tr>`).join("") + "</table>";
+}
+
+const EVENT_KINDS = {route_change: "route change", anomaly: "latency anomaly", bottleneck: "bottleneck"};
+function dayLabel(ts) {
+  const d = new Date(ts * 1000), now = new Date(), yest = new Date(); yest.setDate(now.getDate() - 1);
+  if (d.toDateString() === now.toDateString()) return "Today";
+  if (d.toDateString() === yest.toDateString()) return "Yesterday";
+  return d.toLocaleDateString(undefined, {weekday: "short", day: "numeric", month: "short", year: d.getFullYear() === now.getFullYear() ? undefined : "numeric"});
+}
+async function drawEvents(t) {
+  const ev = await api("/api/events/" + encodeURIComponent(t) + "?limit=20");
+  let html = "", last = null;
+  for (const e of ev) {
+    const day = new Date(e.ts * 1000).toDateString();
+    if (day !== last) { html += `<tr class="day"><th colspan="2">${esc(dayLabel(e.ts))}</th></tr>`; last = day; }
+    html += `<tr><td class="mono tm">${new Date(e.ts * 1000).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"})}</td>
+      <td><span class="kind"><i class="dot k-${esc(e.kind)}"></i>${EVENT_KINDS[e.kind] || esc(e.kind)}${e.ttl != null ? " \u00b7 hop " + esc(e.ttl) : ""}</span>
+      <div class="msg">${esc(e.message)}</div></td></tr>`;
+  }
+  $("events").innerHTML = html || emptyRow(2, ...EMPTY.events);
+}
+
+// ---- Charts: always destroy the old instance before building a new one ----
+function mountChart(canvas, cfg) {
+  const old = Chart.getChart ? Chart.getChart(canvas) : null;
+  if (old) old.destroy();
+  return new Chart(canvas, cfg);
+}
+function chartBase(p) {
+  Chart.defaults.font.family = SANS; Chart.defaults.font.size = 12; Chart.defaults.animation = false;
+  return {
+    grid: {color: p.rule, lineWidth: 1}, border: {display: false},        // hairline grid, no axis line
+    tooltip: {backgroundColor: p.card, borderColor: p.rule, borderWidth: 1, titleColor: p.ink, bodyColor: p.ink,
+      titleFont: {family: SANS, weight: "600", size: 12}, bodyFont: {family: MONO, size: 12}, footerFont: {family: SANS, size: 11},
+      padding: 10, cornerRadius: 8, displayColors: false, caretSize: 5}};
 }
 
 async function drawChart(t) {
   const h = await api("/api/history/" + encodeURIComponent(t));
-  const data = {labels: h.map(r => new Date(r.ts * 1000).toLocaleTimeString()),
-    datasets: [{data: h.map(r => r.rtt), borderColor: "#2563eb", tension: .25,
-      pointRadius: h.map(r => r.changed ? 7 : 4), pointBackgroundColor: h.map(r => r.changed ? "#ef4444" : "#2563eb")}]};
-  if (chart) chart.destroy();
-  chart = new Chart($("chart"), {type: "line", data, options: {
-    maintainAspectRatio: false, plugins: {legend: {display: false}},
-    scales: {y: {title: {display: true, text: "RTT (ms)"}}},
-    onClick: async (_, els) => { if (els.length) show(await api("/api/run/" + h[els[0].index].id)); }}});
+  drawHistory(h); renderHistChart(h);
+}
+function renderHistChart(h) {
+  lastHistory = h;
+  if (chart) { chart.destroy(); chart = null; }
+  chartBox("chartbox", "chart-empty", h.length > 0, "chart");
+  if (!h.length) return;
+  const p = PAL[scheme()], base = chartBase(p), changed = r => !!r.changed;
+  chart = mountChart($("chart"), {type: "line", data: {
+    labels: h.map(r => new Date(r.ts * 1000).toLocaleTimeString()),
+    datasets: [{data: h.map(r => r.rtt), borderColor: p.ink, borderWidth: 1.5, tension: .25,
+      pointRadius: h.map(r => changed(r) ? 7 : 3), pointHoverRadius: h.map(r => changed(r) ? 9 : 5),
+      pointBackgroundColor: h.map(r => changed(r) ? ACCENT : p.ink),
+      pointBorderColor: h.map(r => changed(r) ? p.card : p.ink), pointBorderWidth: h.map(r => changed(r) ? 2 : 1)}]},
+    options: {maintainAspectRatio: false, interaction: {mode: "nearest", intersect: false},
+      plugins: {legend: {display: false}, tooltip: {...base.tooltip, callbacks: {
+        title: items => new Date(h[items[0].dataIndex].ts * 1000).toLocaleString(),
+        label: c => "RTT " + fmtMs(c.parsed.y),
+        afterLabel: c => ["Run #" + h[c.dataIndex].id, changed(h[c.dataIndex]) ? "Path changed" : ""].filter(Boolean)}}},
+      scales: {x: {grid: base.grid, border: base.border, ticks: {color: p.muted, maxTicksLimit: 8}},
+               y: {grid: base.grid, border: base.border, ticks: {color: p.muted, font: {family: MONO}},
+                   title: {display: true, text: "RTT (ms)", color: p.muted}}},
+      onClick: async (_, els) => {
+        if (!els.length) return;
+        try { show(await api("/api/run/" + h[els[0].index].id)); } catch (e) { showError("Couldn\u2019t open that run.", e); }
+      }}});
+}
+
+// Latency by hop: bar = mean, tick = median, whisker = min..max of the probes. Missing fields are skipped, never shown as 0.
+function hopStats(h) {
+  const r = (h.rtts || []).filter(v => v != null);
+  return {mean: h.mean ?? h.rtt ?? null, median: h.median ?? null, min: r.length ? Math.min(...r) : null, max: r.length ? Math.max(...r) : null};
+}
+function drawHopChart(hops) {
+  lastHops = hops || [];
+  if (hopChart) { hopChart.destroy(); hopChart = null; }
+  const rows = lastHops.map(h => ({h, s: hopStats(h)})), ok = rows.some(r => r.s.mean != null);
+  chartBox("hopbox", "hop-empty", ok, "hop");
+  if (!ok) return;
+  $("hopbox").style.height = Math.max(180, rows.length * 28 + 60) + "px";
+  const p = PAL[scheme()], base = chartBase(p);
+  const top = Math.max(...rows.map(r => Math.max(r.s.max ?? 0, r.s.mean ?? 0)));
+  const marks = {id: "hopmarks", afterDatasetsDraw(c) {
+    const ctx = c.ctx, x = c.scales.x;
+    ctx.save();
+    c.getDatasetMeta(0).data.forEach((bar, i) => {
+      const s = rows[i].s; if (s.mean == null) return;
+      const {y, height} = bar.getProps(["y", "height"], true), hh = height / 2;
+      const stroke = (w, col, f) => { ctx.lineWidth = w; ctx.strokeStyle = col; ctx.beginPath(); f(); ctx.stroke(); };
+      if (s.min != null && s.max != null && s.max > s.min) {       // whisker with end caps
+        const a = x.getPixelForValue(s.min), b = x.getPixelForValue(s.max);
+        const draw = () => { ctx.moveTo(a, y); ctx.lineTo(b, y); ctx.moveTo(a, y - 4); ctx.lineTo(a, y + 4); ctx.moveTo(b, y - 4); ctx.lineTo(b, y + 4); };
+        stroke(3.5, p.card, draw); stroke(1, p.ink, draw);
+      }
+      if (s.median != null) {                                       // median tick, haloed so it reads on any bar colour
+        const m = x.getPixelForValue(s.median), draw = () => { ctx.moveTo(m, y - hh - 1); ctx.lineTo(m, y + hh + 1); };
+        stroke(4.5, p.card, draw); stroke(2, p.ink, draw);
+      }
+    });
+    ctx.restore();
+  }};
+  hopChart = mountChart($("hopchart"), {type: "bar", plugins: [marks], data: {
+    labels: rows.map(r => r.h.ttl + "  " + clip(r.h.ip || "*", 18)),
+    datasets: [{data: rows.map(r => r.s.mean), backgroundColor: rows.map(r => color(r.s.mean)), borderRadius: 2, maxBarThickness: 16, categoryPercentage: .85, barPercentage: .8}]},
+    options: {indexAxis: "y", maintainAspectRatio: false,
+      plugins: {legend: {display: false}, tooltip: {...base.tooltip, callbacks: {
+        title: items => { const h = rows[items[0].dataIndex].h; return `Hop ${h.ttl} \u00b7 ${h.ip || "no reply"}`; },
+        label: c => { const {h, s} = rows[c.dataIndex];
+          return ["Mean " + fmtMs(s.mean), "Median " + fmtMs(s.median), "Min\u2013max " + (s.min == null ? "-" : fmtMs(s.min) + " \u2013 " + fmtMs(s.max)), "Loss " + fmtPct(h.loss_pct)]; }}}},
+      scales: {x: {beginAtZero: true, suggestedMax: top * 1.08, grid: base.grid, border: base.border, ticks: {color: p.muted},
+                   title: {display: true, text: "RTT (ms)", color: p.muted}},
+               y: {grid: {display: false}, border: base.border, ticks: {color: p.muted, font: {family: MONO, size: 11}, autoSkip: false}}}}});
+}
+function redrawThemed() {                           // colours are inline: rebuild for a scheme change or for printing
+  if (graphState.drawn) drawGraph(graphState.hops, graphState.changed);
+  renderHistChart(lastHistory); drawHopChart(lastHops);
+}
+
+// ---- Run history list and two-run comparison (data: /api/compare?a=<older>&b=<newer>) ----
+function drawHistory(h) {
+  $("hist").innerHTML = h.length
+    ? '<tr><th>Run</th><th>Time</th><th class="num">Last RTT</th><th></th></tr>' + [...h].reverse().map(r =>
+        `<tr><td class="mono">#${r.id}${r.changed ? ' <span class="tag">path changed</span>' : ""}</td><td>${new Date(r.ts * 1000).toLocaleString()}</td>
+         <td class="num mono">${r.rtt == null ? "-" : r.rtt.toFixed(1) + " ms"}</td>
+         <td class="num">${current && current.id !== r.id ? `<button onclick="compareWith(${r.id})">Compare with…</button>` : ""}</td></tr>`).join("")
+    : emptyRow(4, ...EMPTY.hist);
+}
+const cmpCell = (kind, side, star, cls) => `<div class="${esc(kind)} ${cls}${star ? " star" : ""}">${side ? `${side.ttl}. ${esc(side.ip || "*")}${side.rtt == null ? "" : " · " + side.rtt.toFixed(0) + " ms"}` : ""}</div>`;
+async function compareWith(other) {
+  if (!current) return;
+  const [a, b] = other < current.id ? [other, current.id] : [current.id, other];      // older run on the left
+  try {
+    const c = await api(`/api/compare?a=${a}&b=${b}`);
+    const rc = c.summary.real_changes, cost = +Number(c.summary.total_cost).toFixed(2);
+    $("cmp").innerHTML = `<div class="cmphead"><b>Run #${c.a.id} vs run #${c.b.id}</b><span class="pill ${rc ? "chg" : "ok"}">${rc} real change${rc === 1 ? "" : "s"} \u2013 cost ${cost}</span></div>
+      <div class="cmp"><div class="hd l">Run #${c.a.id} · ${new Date(c.a.ts * 1000).toLocaleString()}</div><div class="hd r">Run #${c.b.id} · ${new Date(c.b.ts * 1000).toLocaleString()}</div>` +
+      c.ops.map(o => { const star = o.kind !== "same" && o.cost < 1;       // cheap edits: a hop that went silent or came back
+                       return cmpCell(o.kind, o.old, star, "l") + cmpCell(o.kind, o.new, star, "r"); }).join("") + "</div>";
+  } catch (e) { $("cmp").innerHTML = errNote("Couldn\u2019t compare these runs.", e); }
 }
 
 async function refresh(t) {
-  await drawChart(t);
+  await drawChart(t); await drawEvents(t);
+  drawAggGraph(t);
   const s = await api("/api/targets");
-  $("known").innerHTML = s.targets.map(x => `<option value="${x}">`).join("");
+  $("known").innerHTML = s.targets.map(x => `<option value="${esc(x)}">`).join("");
   const m = Object.entries(s.monitoring);
-  $("monitors").innerHTML = m.length ? m.map(([t, sec]) => `<span>${t} (every ${sec / 60} min) <a onclick="stopMon('${t}')">stop</a></span>`).join("") : "None";
+  $("monitors").innerHTML = m.length ? m.map(([t, sec]) => `<div class="mrow"><span class="mono">${esc(t)}</span><span style="color:var(--muted)">every ${sec / 60} min</span><button class="linkbtn" data-stop="${esc(t)}">Stop</button></div>`).join("") : emptyOf("monitors");
 }
 
 async function startMon() {
   const t = $("target").value.trim();
-  try { await post("/api/monitor", {target: t, minutes: +$("mins").value || 5}); await refresh(t); $("status").textContent = "Monitoring " + t; }
-  catch (e) { $("status").textContent = "Error: " + e; }
+  try { await post("/api/monitor", {target: t, minutes: +$("mins").value || 5}); await refresh(t); hideBanner(); $("status").textContent = "Monitoring " + t; }
+  catch (e) { showError("Couldn\u2019t start monitoring.", e); }
 }
-async function stopMon(t) { await api("/api/monitor/" + encodeURIComponent(t), {method: "DELETE"}); refresh($("target").value.trim()); }
+async function stopMon(t) {
+  try { await api("/api/monitor/" + encodeURIComponent(t), {method: "DELETE"}); await refresh($("target").value.trim()); $("status").textContent = "Stopped monitoring " + t; }
+  catch (e) { showError("Couldn\u2019t stop that monitor.", e); }
+}
+$("monitors").addEventListener("click", e => { const b = e.target.closest("[data-stop]"); if (b) stopMon(b.dataset.stop); });
 
 $("go").onclick = trace; $("mon").onclick = startMon;
+
+// ---- Export (server: /api/run/<id>/export, /api/history/<target>/export; the SVG is built here) ----
+function download(url, name) { const a = document.createElement("a"); a.href = url; if (name) a.download = name; a.click(); }   // server URLs: Content-Disposition: attachment keeps the page in place
+function exportRun(fmt) {
+  if (!current) { $("status").textContent = "Run a trace first."; return; }
+  download(`/api/run/${current.id}/export?format=${fmt}`);
+}
+function exportHistory() {
+  const t = $("target").value.trim();
+  if (!t) { $("status").textContent = "Enter a target first."; return; }
+  download(`/api/history/${encodeURIComponent(t)}/export?format=csv`);
+}
+function downloadSvg() {
+  if (!graphState.drawn) { $("status").textContent = "Run a trace first."; return; }
+  const tmp = document.createElement("div");           // rebuilt with the light palette: the file must read well in any viewer, dark mode or not
+  const svg = buildGraph(d3.select(tmp), graphState.hops, graphState.changed, PAL.light, false).node();
+  const bg = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+  bg.setAttribute("width", "100%"); bg.setAttribute("height", "100%"); bg.setAttribute("fill", "#faf8f5");
+  svg.insertBefore(bg, svg.firstChild);
+  const blob = new Blob([new XMLSerializer().serializeToString(svg)], {type: "image/svg+xml;charset=utf-8"});
+  const url = URL.createObjectURL(blob);
+  download(url, "pathviz-" + ((current && current.target) || $("target").value.trim() || "path") + ".svg");
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+$("exp-run-csv").onclick = () => exportRun("csv"); $("exp-run-json").onclick = () => exportRun("json");
+$("exp-hist-csv").onclick = exportHistory; $("exp-svg").onclick = downloadSvg;
+
+// Export menu (<details>): close after a choice, on outside click and on Escape
+const expMenu = document.querySelector("details.export");
+expMenu.addEventListener("click", e => { if (e.target.closest("button")) expMenu.open = false; });
+document.addEventListener("click", e => { if (expMenu.open && !expMenu.contains(e.target)) expMenu.open = false; });
+document.addEventListener("keydown", e => { if (e.key === "Escape") expMenu.open = false; });
+if (window.matchMedia) matchMedia("(prefers-color-scheme: dark)").addEventListener("change", redrawThemed);
+window.addEventListener("beforeprint", () => { printing = true; redrawThemed(); });     // charts and graph repaint light for paper
+window.addEventListener("afterprint", () => { printing = false; redrawThemed(); });
+$("tbl").addEventListener("mouseover", e => { const tr = e.target.closest("tr[data-ttl]"); if (tr) hlNode(+tr.dataset.ttl); });
+$("tbl").addEventListener("mouseleave", clearHl);
+
+$("glevel").onchange = $("gruns").onchange = () => drawAggGraph();
 $("target").addEventListener("keydown", e => e.key === "Enter" && trace());
-setInterval(() => { const t = $("target").value.trim(); if (t) drawChart(t).catch(() => {}); }, 30000);
+setInterval(() => { const t = $("target").value.trim(); if (t) { drawChart(t).catch(() => {}); drawEvents(t).catch(() => {}); drawAggGraph(t); } }, 30000);
+initEmpty();
 refresh($("target").value.trim()).catch(() => {});
 </script>
 </body>

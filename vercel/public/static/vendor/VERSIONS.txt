@@ -1,0 +1,10 @@
+Vendored third-party scripts (unmodified npm release files).
+
+d3.min.js      d3 7.9.0       npm: d3@7.9.0/dist/d3.min.js         ISC      LICENSE-d3.txt
+chart.umd.js   Chart.js 4.4.1 npm: chart.js@4.4.1/dist/chart.umd.js (already minified)  MIT  LICENSE-chartjs.txt
+
+sha256:
+f2094bbf6141b359722c4fe454eb6c4b0f0e42cc10cc7af921fc158fceb86539  d3.min.js
+74401d738dd3e03ee5dfb3b6841210fe2c4ead8a960c4011ca4ba0b78a9fd8f3  chart.umd.js
+
+vercel/public/static/vendor/ is a byte-identical copy: run python scripts/sync_frontend.py
