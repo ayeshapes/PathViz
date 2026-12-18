@@ -13,7 +13,6 @@ COPY . .
 ENV PATHVIZ_HOST=0.0.0.0 \
     PATHVIZ_OPEN_BROWSER=0 \
     PATHVIZ_DB_PATH=/data/pathviz.db
-VOLUME /data
 EXPOSE 5000
 
 # The slim image has no curl, so the check uses Python's urllib. A non-200 answer (503 when the
