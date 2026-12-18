@@ -25,4 +25,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
 # monitored targets in memory, so several worker processes would each run their own copy.
 # Threads give concurrency instead. --timeout covers a slow trace plus cold DNS lookups.
 # Runs as root inside the container, but docker-compose drops every capability except NET_RAW.
-CMD ["gunicorn", "-w", "1", "--threads", "8", "--timeout", "120", "-b", "0.0.0.0:5000", "app:app"]
+CMD ["sh", "-c", "gunicorn -w 1 --threads 8 --timeout 120 -b 0.0.0.0:${PORT:-5000} app:app"]
