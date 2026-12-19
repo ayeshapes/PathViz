@@ -522,7 +522,7 @@ class RawTransport:
         Frames injected with AF_PACKET on ``lo`` never reach the kernel's receive path,
         so nothing would answer. Scapy's own ``sr()`` makes the same switch.
         """
-        if self._iface == conf.loopback_name and sys.platform != "win32":
+        if sys.platform.startswith("linux"):
             from scapy.supersocket import L3RawSocket
             return L3RawSocket()
         return conf.L3socket()
