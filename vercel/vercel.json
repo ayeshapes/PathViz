@@ -5,6 +5,6 @@
 }
 {
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://pathviz-production.up.railway.app/" }
+    { "source": "/api/:path*", "destination": "https://pathviz-production-832aa230.up.railway.app/" }
   ]
 }
