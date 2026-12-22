@@ -17,6 +17,9 @@ Async traces and live hops (``POST /api/trace?async=1`` + ``GET /api/trace/<job>
 * **Live hops are the raw engine hops** (``engine.tracer.hop_dict``): no geo/AS lookups, so the
   stream never waits on the network. The client loads ``/api/run/<id>`` for the full, enriched view.
 * The OS fallback engine reports no live hops: such a job sends only its final event.
+* **Multipath Explorer experiments** (``/api/multipath``, :mod:`engine.multipath`) use the same job
+  and stream machinery in a registry of their own with a single slot: two experiments at once would
+  use the same flow ids, hence could take each other's replies, and would double the probe rate.
 * Streams keep one server thread each. Under gunicorn keep ``PATHVIZ_MAX_CONCURRENT_TRACES`` below
   ``--threads`` so streams cannot starve the other routes.
 """
@@ -180,6 +183,7 @@ class Job:
         self.events: list[tuple[str, dict]] = []     # (name, data); an event's SSE id is its index
         self.finished_at: float | None = None        # set together with the final event
         self.cond = threading.Condition()            # guards both fields above; readers wait on it
+        self.stop = threading.Event()                # set to ask the work to end early (only experiments look at it)
         self._clock = clock
 
     def emit(self, name: str, data: dict) -> None:
@@ -258,6 +262,7 @@ class JobRegistry:
 
 
 jobs = JobRegistry(settings.max_concurrent_traces, settings.job_ttl_seconds)
+experiments = JobRegistry(1, settings.job_ttl_seconds)     # one at a time: see the module docstring
 
 
 def hop_event(ttl: int, probes: list[Any]) -> dict:
@@ -372,13 +377,113 @@ def api_trace_events(job_id):
 
     Reconnecting with ``Last-Event-ID`` resumes after that event. 404 if the job is unknown or expired.
     """
-    job = jobs.get(job_id)
+    return event_stream(jobs.get(job_id))
+
+
+def event_stream(job: Job | None):
+    """The SSE response that follows ``job`` (404 if there is none)."""
     if job is None:
         return jsonify(error="Job not found"), 404
     body = sse_stream(job, resume_index(request.headers.get("Last-Event-ID")), settings.sse_heartbeat_seconds)
     return Response(body, mimetype="text/event-stream",
                     headers={"Cache-Control": "no-cache, no-transform",   # no-transform: proxies must not compress/buffer it
                              "X-Accel-Buffering": "no"})                   # nginx: do not buffer
+
+
+# ---------------------------------------------------------------- Multipath Explorer (engine.multipath)
+PROBE_MODES = ("icmp", "udp", "tcp")
+
+
+def whole(value: Any, name: str, low: int, high: int) -> int:
+    """``value`` as an integer in ``low..high``, or ``ValueError`` (HTTP 400)."""
+    if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+        raise ValueError(f"{name} must be a whole number from {low} to {high}")
+    return value
+
+
+def require_flow_control() -> None:
+    """Raise unless the Scapy engine can run: the OS traceroute cannot choose a flow id."""
+    why = "Multipath Explorer needs the Scapy engine, because the operating system's traceroute cannot control the flow. "
+    if settings.engine == "fallback":
+        raise TraceError(why + "PATHVIZ_ENGINE=fallback turns it off.")
+    try:
+        from engine.probe import check_privileges
+        check_privileges()
+    except PrivilegeError as e:
+        raise PrivilegeError(why + str(e)) from e
+    except ImportError as e:
+        raise TraceError(why + "Scapy is not installed on the server.") from e
+
+
+def flow_limits() -> dict:
+    """What the form needs: default and allowed flow samples, and the default probe type."""
+    top = settings.multipath_max_flows
+    return {"min_flows": 2, "max_flows": top, "default_flows": min(settings.multipath_flows, top),
+            "default_mode": settings.trace_mode}
+
+
+@app.post("/api/multipath")
+def api_multipath_start():
+    """Start an experiment: ``{"target", "flows"?, "mode"?, "probes"?}``; answers 202 ``{"job": id}``.
+
+    ``flows`` is the number of flow ids to trace, ``mode`` icmp/udp/tcp, ``probes`` the probes per hop
+    (1-5, default 2: with one, two routers inside a flow could not be noticed). 400 for bad input, 503 without
+    raw-packet rights, 429 while another experiment runs.
+    """
+    d = request.get_json(silent=True)
+    if not isinstance(d, dict):
+        raise ValueError("Send a JSON object with a target")
+    target, limits = clean(d.get("target") if isinstance(d.get("target"), str) else ""), flow_limits()
+    flows = whole(d.get("flows", limits["default_flows"]), "flows", limits["min_flows"], limits["max_flows"])
+    probes = whole(d.get("probes", 2), "probes", 1, 5)
+    mode = d.get("mode", limits["default_mode"])
+    if mode not in PROBE_MODES:
+        raise ValueError(f"mode must be one of: {', '.join(PROBE_MODES)}")
+    require_flow_control()
+    stop = threading.Event()
+
+    def run(emit: Emit) -> int:
+        from engine import multipath
+        result = multipath.discover(target, flows, mode=mode, probes_per_hop=probes, stop=stop,
+                                    progress=lambda p: emit("progress", p))
+        return store.save_multipath(target, result)
+
+    job = experiments.start(run)
+    if job is None:
+        return jsonify(error="Another multipath experiment is running; try again when it has finished"), 429
+    job.stop = stop
+    return jsonify(job=job.id), 202
+
+
+@app.get("/api/multipath/jobs/<job_id>/events")
+def api_multipath_events(job_id):
+    """Server-Sent Events of an experiment: ``progress`` events, then ``done`` (``{"run": experiment id}``) or ``error``."""
+    return event_stream(experiments.get(job_id))
+
+
+@app.delete("/api/multipath/jobs/<job_id>")
+def api_multipath_stop(job_id):
+    """Ask a running experiment to stop. It ends within about one flow and keeps the flows already finished."""
+    job = experiments.get(job_id)
+    if job is None:
+        return jsonify(error="Job not found"), 404
+    job.stop.set()
+    return jsonify(ok=True)
+
+
+@app.get("/api/multipath")
+def api_multipath_list():
+    """The form's limits and the latest 20 stored experiments (summaries, newest first)."""
+    keys = ("id", "ts", "target", "target_ip", "mode", "verdict", "flows_tested", "interfaces_observed", "finished")
+    rows = [{**{k: e[k] for k in keys}, "divergence_points": len(e["segments"])} for e in store.multipath_history(20)]
+    return jsonify(limits=flow_limits(), experiments=rows)
+
+
+@app.get("/api/multipath/<int:experiment_id>")
+def api_multipath_get(experiment_id):
+    """One stored experiment, complete (see ``engine.multipath.describe``)."""
+    e = store.get_multipath(experiment_id)
+    return jsonify(e) if e else (jsonify(error="Experiment not found"), 404)
 
 
 @app.get("/api/run/<int:rid>")

@@ -17,6 +17,8 @@ Storage layout
   stddev, jitter)``: one row per hop.
 * ``events(run_id, target, ts, kind, ttl, message, detail_json)``: what the analysis found
   when a run was saved (route change / anomaly / bottleneck); see :func:`save_events`.
+* ``multipath(id, target, ts, result_json)``: finished Multipath Explorer experiments, kept
+  apart from ``runs`` so they never show up in the single-trace history or its analysis.
 
 Reading is uniform whatever the origin: a run that has rows in ``hops`` is read from
 there, otherwise from the legacy JSON column. A hop read back is a dict with the three
@@ -229,3 +231,24 @@ def ip_cache_put(rows: Iterable[Mapping[str, Any]], now: float | None = None) ->
             c.executemany("INSERT OR REPLACE INTO ip_cache(ip, asn, as_name, category, checked) "
                           "VALUES(?,?,?,?,?)", data)
     return len(data)
+
+
+def save_multipath(target: str, result: Mapping[str, Any]) -> int:
+    """Store the result of one Multipath Explorer experiment; return its id."""
+    with _c() as c:
+        return c.execute("INSERT INTO multipath(target, ts, result_json) VALUES(?,?,?)",
+                         (target, time.time(), json.dumps(result))).lastrowid
+
+
+def get_multipath(experiment_id: int) -> dict[str, Any] | None:
+    """A stored experiment (its result plus ``id`` and ``ts``), or ``None`` if it does not exist."""
+    with _c() as c:
+        r = c.execute("SELECT id, ts, result_json FROM multipath WHERE id=?", (experiment_id,)).fetchone()
+    return {**json.loads(r[2]), "id": r[0], "ts": r[1]} if r else None
+
+
+def multipath_history(limit: int = 20) -> list[dict[str, Any]]:
+    """The latest ``limit`` experiments of any target, newest first, in the form of :func:`get_multipath`."""
+    with _c() as c:
+        rows = c.execute("SELECT id, ts, result_json FROM multipath ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+    return [{**json.loads(r[2]), "id": r[0], "ts": r[1]} for r in rows]

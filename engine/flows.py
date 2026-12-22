@@ -168,11 +168,15 @@ class Divergence:
 
 @dataclass(frozen=True)
 class Segment:
-    """A run of consecutive divergent TTLs: the stretch between a fork and a join.
+    """A run of divergent TTLs: the stretch between a fork and a join.
+
+    A TTL in between that did not answer, or answered on one branch only, does not end the run:
+    nothing shows that the branches met there.
 
     ``fork_ip`` (the TTL before ``first_ttl``) is the router that spreads the flows, and
     ``join_ip`` (the TTL after ``last_ttl``) is where they converge again. Either is
-    ``None`` if that TTL is the source itself (fork), was silent, or was not common.
+    ``None`` if that TTL is the source itself (fork), was silent, or was not common, or if only
+    flows of a single branch answered there: one branch cannot show that the others meet it.
     """
 
     first_ttl: int
@@ -339,21 +343,41 @@ def find_divergences(flow_paths: Sequence[FlowPath]) -> list[Divergence]:
 
 
 def find_segments(divergences: Sequence[Divergence], flow_paths: Sequence[FlowPath]) -> list[Segment]:
-    """Merge consecutive divergent TTLs into fork-to-join segments."""
-    def common(ttl: int) -> str | None:
-        """The single router every answering flow saw at ``ttl`` (``None`` if none/several)."""
-        ips = {_at(f.path, ttl - 1) for f in flow_paths} - {None}
-        return next(iter(ips)) if len(ips) == 1 else None
+    """Merge divergent TTLs into fork-to-join segments; only a shown join ends one."""
+    def common(ttl: int, branch_ttl: int) -> str | None:
+        """The router at ``ttl`` shared by the branches seen at ``branch_ttl`` (``None`` if not shown).
+
+        Every flow that answered at ``ttl`` must name the same router, and those flows must come
+        from at least two of the branches. A flow that already reached the target at an earlier
+        TTL counts as being at the target (branches of unequal length still end there).
+        """
+        ips: set[str] = set()
+        branches: set[str] = set()
+        for f in flow_paths:
+            ip = _at(f.path, ttl - 1)
+            if ip is None and f.reached and 0 < len(f.path) < ttl:
+                ip = f.path[-1]
+            if ip is None:
+                continue
+            ips.add(ip)
+            branch = _at(f.path, branch_ttl - 1)
+            if branch is not None:
+                branches.add(branch)
+        return next(iter(ips)) if len(ips) == 1 and len(branches) > 1 else None
+
+    def segment(run: list[int]) -> Segment:
+        first, last = run[0], run[-1]
+        return Segment(first, last, common(first - 1, first), common(last + 1, last))
 
     segments: list[Segment] = []
     run: list[int] = []
     for d in divergences:
-        if run and d.ttl != run[-1] + 1:
-            segments.append(Segment(run[0], run[-1], common(run[0] - 1), common(run[-1] + 1)))
+        if run and any(common(t, run[-1]) for t in range(run[-1] + 1, d.ttl)):
+            segments.append(segment(run))
             run = []
         run.append(d.ttl)
     if run:
-        segments.append(Segment(run[0], run[-1], common(run[0] - 1), common(run[-1] + 1)))
+        segments.append(segment(run))
     return segments
 
 

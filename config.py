@@ -63,6 +63,10 @@ PATHVIZ_MDA_ALPHA               Failure bound of adaptive multipath discovery   
                                 (engine.flows.run_adaptive): 0 < alpha <= 0.5
 PATHVIZ_MDA_MAX_PROBES          Probe budget *per hop* of that discovery        300
                                 (1..16384, one distinct flow id per probe)
+PATHVIZ_MULTIPATH_FLOWS         Default flow samples of a Multipath Explorer    12
+                                experiment (2..64)
+PATHVIZ_MULTIPATH_MAX_FLOWS     Most flow samples one experiment may ask for    32
+                                (2..64)
 =============================== =============================================== ==========
 """
 from __future__ import annotations
@@ -121,6 +125,8 @@ class Settings:
     sse_heartbeat_seconds: float = 15.0
     mda_alpha: float = 0.05           # keep equal to engine.flows.DEFAULT_ALPHA
     mda_max_probes: int = 300         # keep equal to engine.flows.DEFAULT_MAX_PROBES
+    multipath_flows: int = 12         # 11 answers rule out a hidden 3rd equal branch at 95 % (flows.probes_needed(2)), +1 spare
+    multipath_max_flows: int = 32
 
 
 def _parse_bool(name: str, raw: str) -> bool:
@@ -172,12 +178,14 @@ _MINIMUMS: dict[str, float] = {
     "max_concurrent_traces": 1, "job_ttl_seconds": 1, "sse_heartbeat_seconds": 0.1,
     "mda_alpha": 1e-6,        # 0 would never stop: the stopping rule needs alpha > 0
     "mda_max_probes": 1,
+    "multipath_flows": 2, "multipath_max_flows": 2,     # one flow has nothing to be compared with
 }
 
 # field -> maximum accepted value (only where one makes sense)
 _MAXIMUMS: dict[str, float] = {
     "mda_alpha": 0.5,         # a failure bound above 50 % is not a bound
     "mda_max_probes": 16384,  # one distinct flow id per probe: engine.probe.MAX_FLOW_ID + 1
+    "multipath_flows": 64, "multipath_max_flows": 64,   # flows run one after another: more would take many minutes
 }
 
 

@@ -19,6 +19,8 @@ Version What it does
         used by ``intel.asn`` so Team Cymru is not asked about the same router twice.
 6       Adds ``runs.engine`` (nullable): which traceroute engine produced the run,
         ``'scapy'`` or ``'fallback'`` (the OS tracert). ``NULL`` = unknown (older rows).
+7       Adds the ``multipath`` table: one row per finished Multipath Explorer experiment.
+        Separate from ``runs`` so its many traces never enter the single-trace history.
 ======= ===================================================================
 
 Design decisions
@@ -132,6 +134,23 @@ def _v6_engine(c: sqlite3.Connection) -> None:
     c.execute("ALTER TABLE runs ADD COLUMN engine TEXT")
 
 
+def _v7_multipath(c: sqlite3.Connection) -> None:
+    """``multipath``: the finished result of one multi-flow experiment (``engine.multipath``).
+
+    ``result_json`` is exactly what the UI draws, so an old experiment is shown as it was
+    measured. ``runs``/``hops`` are not used: the anomaly, stability and history code reads
+    those as repeated measurements of *one* flow, which an experiment deliberately is not.
+    """
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS multipath(
+            id          INTEGER PRIMARY KEY,
+            target      TEXT NOT NULL,
+            ts          REAL NOT NULL,
+            result_json TEXT NOT NULL
+        )""")
+    c.execute("CREATE INDEX IF NOT EXISTS idx_multipath_ts ON multipath(ts)")
+
+
 MIGRATIONS: list[tuple[int, str, Migration]] = [
     (1, "baseline (PathViz 1.0 schema)", _v1_baseline),
     (2, "hops table with per-probe statistics", _v2_hop_stats),
@@ -139,6 +158,7 @@ MIGRATIONS: list[tuple[int, str, Migration]] = [
     (4, "events table", _v4_events),
     (5, "ip_cache table (ASN lookups)", _v5_ip_cache),
     (6, "runs.engine", _v6_engine),
+    (7, "multipath table (Multipath Explorer)", _v7_multipath),
 ]
 LATEST: int = MIGRATIONS[-1][0]
 

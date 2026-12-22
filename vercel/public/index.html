@@ -179,6 +179,30 @@
   @keyframes shimmer { from { background-position:200% 0 } to { background-position:-200% 0 } }
   @media (prefers-reduced-motion: reduce) { .sk, .strip.loading .val, .strip.loading .sub { animation:none } #tbl tr[data-ttl] { transition:none } }
 
+  /* Multipath Explorer */
+  .mpform { display:flex; align-items:flex-end; flex-wrap:wrap; gap:12px 16px }
+  .mpform label { display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted) }
+  .mpform label:first-child { flex:1 1 240px; max-width:380px } .mpform label:first-child input { width:100% }
+  .mpform input[type=number] { width:90px }
+  .mpform .go { background:var(--accent); color:var(--on-accent); border-color:var(--accent); font-weight:600 } .mpform .go:disabled { opacity:.55; cursor:progress }
+  .mphint { margin:10px 0 0; font-size:12.5px; color:var(--muted); max-width:90ch }
+  .mpprog { margin-top:16px } .mpprog progress { width:100%; height:8px; accent-color:var(--accent); display:block; margin-bottom:6px }
+  #mp-error:not(:empty), #mp-engine:not(:empty) { margin-top:14px }
+  .note.warn { border-left-color:var(--mid) }
+  .mpverdict { margin:22px 0 0; font:400 21px/1.35 var(--serif) } .mpverdict + p { margin:4px 0 0; color:var(--muted); max-width:90ch }
+  .mpstats { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:14px 0; margin:18px 0 0 } .mpstats > div { padding:0 16px; border-left:1px solid var(--rule); min-width:0 }
+  .mpstats > div:first-child { padding-left:0; border-left:0 } .mpstats b { display:block; font:400 22px/1.3 var(--serif); overflow-wrap:anywhere }
+  .mpdoubts { margin:16px 0 0 } .mpdoubts ul { margin:4px 0 0; padding-left:18px }
+  .mpsec { margin-top:28px } .mpsec h3 { font:600 15px/1.3 var(--serif); margin:0 0 4px } .mpsec > p { margin:0 0 10px; font-size:12.5px; color:var(--muted); max-width:90ch }
+  #mp-topo { overflow-x:auto; border:1px solid var(--rule); border-radius:8px } #mp-topo svg { display:block; margin:0 auto }
+  #mp-topo .dim { opacity:.14 } #mp-topo g[tabindex]:focus { outline:none } #mp-topo g[tabindex]:focus-visible .ring { stroke-width:6px }
+  .mpchips { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 12px } .mpchips button { min-height:34px; padding:4px 12px; font-size:13px }
+  .mpchips button[aria-pressed=true] { border-color:var(--ink); font-weight:600 }
+  .mpchips i, #mp-cmp th i { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:6px }
+  #mp-hops { min-width:760px } #mp-hops td { vertical-align:top } #mp-hops .ifl { display:grid; grid-template-columns:130px 74px 1fr; gap:0 12px }
+  #mp-cmp td.diff { background:var(--chg-bg); color:var(--chg-t); font-weight:600 } #mp-cmp td.none { color:var(--muted); font-style:italic }
+  .legend .mb { background:var(--accent) } .legend .md { width:18px; height:0; border-radius:0; border-top:2px dashed var(--muted); position:relative; top:-3px }
+
   @media (max-width:899px) {
     main { grid-template-columns:minmax(0,1fr); padding:0 16px 40px } main > [class] { grid-column:1 / -1 }   /* beats .c4/.c6/.c8 (0,1,0); plain `main > *` lost, so cards stayed side by side */
     .inner { padding:0 16px } .bar { gap:10px 16px } .hero { flex-basis:100%; max-width:none; order:2 } .export { order:1 }
@@ -195,7 +219,7 @@
     * { -webkit-print-color-adjust:exact; print-color-adjust:exact }
     html,body { background:#fff !important; color:#000 !important; font-size:10.5pt }
     header { position:static; border:0; background:#fff !important; color:#000 !important }
-    .hero,.mon-ctl,.export,#status,#banner,.ctl,button,select,.tip { display:none !important }
+    .hero,.mon-ctl,.export,.mpform,#status,#banner,.ctl,button,select,.tip { display:none !important }
     .inner { padding:0 } .bar { padding:0 0 6px }
     .printmeta { display:block; padding:0 0 8px; font:12pt var(--serif) }
     .strip { padding:0; margin-top:6px } .val { font-size:22pt }
@@ -275,6 +299,21 @@
     <div id="agg"></div></div>
   <div class="card c6"><h2>Route stability <small>share of recent runs on the most common path</small></h2><div id="stab"></div></div>
   <div class="card c6"><h2>Active monitors</h2><div id="monitors" class="mon"></div></div>
+  <section class="card c12 breakable" aria-labelledby="mp-title"><h2 id="mp-title">Multipath Explorer <small>traces one destination several times, each time as a different flow, to see whether flows take different routes</small></h2>
+    <form id="mp-form" class="mpform" novalidate>
+      <label>Destination <input id="mp-target" placeholder="hostname or IP" list="known" autocomplete="off" spellcheck="false"></label>
+      <label>Flows to test <input id="mp-flows" type="number" min="2" max="32" value="12"></label>
+      <label>Probe type <select id="mp-mode"><option value="icmp">ICMP</option><option value="udp">UDP</option><option value="tcp">TCP (port 80)</option></select></label>
+      <button class="go" id="mp-go">Start discovery</button>
+      <button type="button" id="mp-stop" hidden>Stop</button>
+    </form>
+    <p class="mphint ctl">Many routers balance UDP and TCP by port number but send all ICMP one way, so try UDP or TCP if ICMP shows a single path.</p>
+    <div id="mp-engine"></div>
+    <div id="mp-prog" class="mpprog" hidden><progress id="mp-bar" max="1" value="0" aria-label="Flows traced"></progress><span id="mp-status" role="status"></span></div>
+    <div id="mp-error"></div>
+    <div id="mp-out"></div>
+    <div class="mpsec"><h3>Earlier experiments</h3><div class="scroll"><table id="mp-hist"></table></div></div>
+  </section>
   <div class="card c12 breakable"><h2>Run history <small>compare the run shown above with an earlier or later one</small></h2>
     <div class="scroll"><table id="hist"></table></div>
     <div id="cmp" style="margin-top:14px"></div></div>
@@ -798,7 +837,7 @@ function drawHopChart(hops) {
 }
 function redrawThemed() {                           // colours are inline: rebuild for a scheme change or for printing
   if (graphState.drawn) drawGraph(graphState.hops, graphState.changed);
-  renderHistChart(lastHistory); drawHopChart(lastHops);
+  renderHistChart(lastHistory); drawHopChart(lastHops); mpDraw();
 }
 
 // ---- Run history list and two-run comparison (data: /api/compare?a=<older>&b=<newer>) ----
@@ -882,6 +921,219 @@ window.addEventListener("beforeprint", () => { printing = true; redrawThemed(); 
 window.addEventListener("afterprint", () => { printing = false; redrawThemed(); });
 $("tbl").addEventListener("mouseover", e => { const tr = e.target.closest("tr[data-ttl]"); if (tr) hlNode(+tr.dataset.ttl); });
 $("tbl").addEventListener("mouseleave", clearHl);
+
+// ---- Multipath Explorer (server: /api/multipath, engine/multipath.py) ----
+let mpResult = null, mpPicked = [], mpJob = null;
+const MP_MAX = 4;                                    // flows compared at once
+const MP_COL = {light: ["#2f6b3a", "#b7791f", "#2f6690", "#a3361f"], dark: ["#8fce86", "#e6b94a", "#7fb4dc", "#ee8b74"]};
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const flowList = ids => ids.length ? ids.join(", ") : "-";
+
+// Pure: where do these flows first differ, and which router do they all reach afterwards?
+// Silent hops are never counted as a difference. The meeting point is looked up by address, because
+// branches can have different lengths and so reach it at different TTLs.
+function mpCompare(flows) {
+  const width = Math.max(0, ...flows.map(f => f.path.length));
+  const at = (f, ttl) => f.path[ttl - 1] ?? null;
+  let first = null;
+  for (let ttl = 1; ttl <= width && first == null; ttl++)
+    if (new Set(flows.map(f => at(f, ttl)).filter(Boolean)).size > 1) first = ttl;
+  let meet = null;
+  if (first != null) for (const ip of flows[0].path.slice(first - 1)) {
+    if (!ip) continue;
+    const ttls = flows.map(f => { const i = f.path.indexOf(ip, first - 1); return i < 0 ? null : i + 1; });
+    if (ttls.every(t => t != null)) { meet = {ip, ttls}; break; }
+  }
+  const gaps = flows.some(f => !f.reached || f.path.includes(null));
+  return {width, first, meet, gaps};
+}
+
+const MP_VERDICT = {
+  multiple: ["Multiple paths observed", "Different flows were answered by different router addresses at the same distance. This is consistent with flow-dependent load balancing, but does not prove how the routers are configured."],
+  single: ["One path observed", "Every flow showed the same complete path. Other paths may exist that these flows did not take, or that answer in a way traceroute cannot see."],
+  no_divergence: ["No divergence observed, but the picture is incomplete", "Nothing differed between the flows where they could be compared. Some parts were not observed, so a difference could be hidden there."]};
+
+function mpDefaultPick(r) {                          // one flow from each branch of the first split, else the first two
+  const split = r.ttls.find(t => t.divergent), ids = split ? split.interfaces.map(i => i.flow_ids[0]) : r.flows.map(f => f.flow_id);
+  const out = [...new Set(ids)].slice(0, split ? MP_MAX : 2).sort((a, b) => a - b);
+  return out.length > 1 ? out : r.flows.slice(0, 2).map(f => f.flow_id);
+}
+
+function mpShow(r) {
+  mpResult = r; mpPicked = mpDefaultPick(r);
+  const [title, text] = MP_VERDICT[r.verdict], b = r.budget;
+  const stat = (k, v, sub) => `<div><span class="lbl">${k}</span><b>${esc(v)}</b><span class="ctl">${esc(sub)}</span></div>`;
+  $("mp-out").innerHTML = `
+    <p class="mpverdict" tabindex="-1" id="mp-verdict">${title}</p><p>${text}</p>
+    <div class="mpstats">
+      ${stat("Destination", r.target, r.target_ip + " \u00b7 " + r.mode.toUpperCase())}
+      ${stat("Flows tested", r.flows_tested, r.flows_tested < b.flows ? "of " + b.flows + " requested" : "one trace each")}
+      ${stat("Interfaces seen", r.interfaces_observed, "distinct addresses")}
+      ${stat("Divergence points", r.segments.length, r.segments.length ? r.segments.map(s => "from TTL " + s.first_ttl).join(", ") : "none seen")}
+      ${stat("Flow budget", b.exhausted ? "Used up" : "Sufficient", b.exhausted ? "more flows may reveal more" : `for ${Math.round((1 - b.alpha) * 100)}% per TTL, if balancing is even`)}
+    </div>
+    ${r.doubts.length ? `<div class="note warn mpdoubts"><strong>Limits of this result</strong><ul>${r.doubts.map(d => `<li>${esc(d)}</li>`).join("")}</ul></div>` : ""}
+    <div class="mpsec"><h3>Topology <span class="legend"><span><i class="mb"></i>seen by every flow</span><span><i class="v"></i>seen by some flows</span><span><i class="md"></i>silent hops in between, or uncertain</span></span></h3>
+      <p>Columns are distances (TTL) from this server. A line means one flow was answered by both ends. A circle is one router address (a router can have several) and its number is how many flows saw it. Point at one for details. Coloured lines are the flows picked below.</p>
+      <div id="mp-topo"></div></div>
+    <div class="mpsec"><h3>Compare flows</h3><p>Pick two to ${MP_MAX} flows.</p>
+      <div class="mpchips" id="mp-chips" role="group" aria-label="Flows to compare"></div><div id="mp-cmp" aria-live="polite"></div></div>
+    <div class="mpsec"><h3>Per-hop observations</h3>
+      <p>&ldquo;Flows needed&rdquo; is how many answers would make one more equally used router unlikely (${Math.round(b.alpha * 100)}% chance of missing it). It assumes even, independent, per-flow balancing.</p>
+      <div class="scroll"><table id="mp-hops"></table></div></div>
+    <div class="mpsec"><h3>Paths as observed</h3><p>Flows are grouped only when they saw exactly the same thing. Silent hops are shown as * and never filled in.</p>
+      <div class="scroll"><table id="mp-paths"></table></div></div>`;
+  $("mp-hops").innerHTML = '<tr><th class="num">TTL</th><th>Routers, flows that saw them, flow ids</th><th>Answered</th><th>Flows needed</th><th>Status</th></tr>' + r.ttls.map(t => `<tr>
+      <td class="num mono">${t.ttl}</td>
+      <td class="mono">${t.interfaces.map(i => `<div class="ifl"><span>${esc(i.ip)}</span><span>${plural(i.flow_ids.length, "flow")}</span><span style="color:var(--muted)">${flowList(i.flow_ids)}</span></div>`).join("") || "*"}</td>
+      <td class="mono">${t.flows_answered} of ${t.flows_probed}</td><td class="mono">${t.flows_needed ?? "-"}</td>
+      <td>${[t.divergent ? '<span class="pill chg">divergence</span>' : "",
+             t.ambiguous_flow_ids.length ? `<span class="pill" title="Flows ${flowList(t.ambiguous_flow_ids)} saw more than one router here">varies within a flow</span>` : "",
+             t.silent_flow_ids.length ? `<span class="pill" title="No answer for flows ${flowList(t.silent_flow_ids)}">incomplete</span>` : "",
+             !t.divergent && !t.ambiguous_flow_ids.length && !t.silent_flow_ids.length ? '<span class="pill ok">same for all</span>' : ""].join(" ")}</td></tr>`).join("");
+  $("mp-paths").innerHTML = "<tr><th>Path</th><th>Flows</th><th>Certainty</th></tr>" + r.paths.map((p, i) => `<tr>
+      <td class="mono">${p.path.map(x => esc(x || "*")).join(" \u2192 ") || "nothing answered"}${p.reached ? "" : " \u2192 ?"}</td><td class="mono">${flowList(p.flow_ids)}</td>
+      <td>${p.complete ? `Complete path ${i + 1}` : "Partial" + (p.compatible_with.length === 1 ? `, fits path ${p.compatible_with[0] + 1}` : p.compatible_with.length ? `, could be path ${p.compatible_with.map(n => n + 1).join(" or ")}` : "")}</td></tr>`).join("");
+  $("mp-chips").innerHTML = r.flows.map(f => `<button type="button" data-flow="${f.flow_id}"><i></i>Flow ${f.flow_id}</button>`).join("");
+  mpDraw();
+}
+
+function mpDraw() {                                  // everything that depends on the picked flows or the colour scheme
+  if (!mpResult) return;
+  const r = mpResult, cols = MP_COL[scheme()], colOf = id => cols[mpPicked.indexOf(id)];
+  document.querySelectorAll("#mp-chips button").forEach(b => { const id = +b.dataset.flow, on = mpPicked.includes(id);
+    b.setAttribute("aria-pressed", on); b.disabled = !on && mpPicked.length >= MP_MAX;
+    b.firstChild.style.background = on ? colOf(id) : "var(--rule)"; });
+  mpTopology(r, colOf);
+  const flows = mpPicked.map(id => r.flows.find(f => f.flow_id === id));
+  if (flows.length < 2) { $("mp-cmp").innerHTML = '<p class="ctl">Pick at least two flows to compare them.</p>'; return; }
+  const c = mpCompare(flows), same = c.first == null;
+  const meet = c.meet && (new Set(c.meet.ttls).size === 1 ? `TTL ${c.meet.ttls[0]}` : "TTL " + c.meet.ttls.join(" / "));
+  $("mp-cmp").innerHTML = `<p style="margin:0 0 10px">${same ? "These flows show no difference" + (c.gaps ? " where both answered, but some hops are unknown." : ".")
+      : `They first differ at <b>TTL ${c.first}</b>. ` + (c.meet ? `Possible meeting point: <b class="mono">${esc(c.meet.ip)}</b> (${meet}).` : "No later router was seen by all of them, so the meeting point is unknown.")}</p>
+    <div class="scroll"><table><tr><th class="num">TTL</th>${flows.map(f => `<th><i style="background:${colOf(f.flow_id)}"></i>Flow ${f.flow_id}</th>`).join("")}<th>Result</th></tr>` +
+    Array.from({length: c.width}, (_, i) => { const ips = flows.map(f => f.path[i] ?? null), seen = new Set(ips.filter(Boolean)), diff = seen.size > 1;
+      const ended = f => f.reached && i >= f.path.length;
+      return `<tr><td class="num mono">${i + 1}</td>${flows.map((f, j) => `<td class="mono ${ips[j] ? diff ? "diff" : "" : "none"}">${ips[j] ? esc(ips[j]) : ended(f) ? "arrived" : "no answer"}</td>`).join("")}
+        <td>${diff ? "different" : seen.size && ips.every(Boolean) ? "common" : "not comparable"}</td></tr>`; }).join("") + "</table></div>";
+}
+
+// Layered drawing: one column per TTL. A link over several columns gets its own lane in each, so it never runs through a router.
+function mpTopology(r, colOf) {
+  const box = $("mp-topo"), pal = PAL[scheme()], dark = darkNow(), green = dark ? "#6faf6a" : "#2f6b3a", brown = dark ? "#c08a5e" : ACCENT;
+  const {nodes, links} = r.topology, all = r.flows.length;
+  const lastRouter = d3.max(nodes, n => n.kind === "router" ? n.ttl : 0) || 0, dst = nodes.find(n => n.kind === "destination");
+  const dcol = Math.max(lastRouter + 1, dst.ttl || 0), col = n => n.kind === "destination" ? dcol : n.ttl;
+  const slots = Array.from({length: dcol + 1}, () => []), byId = new Map();
+  for (const n of nodes) { const s = {n, col: col(n), from: []}; byId.set(n.id, s); slots[s.col].push(s); }
+  const routes = links.map(l => {
+    const a = byId.get(l.source), b = byId.get(l.target), via = [a];
+    for (let c = a.col + 1; c < b.col; c++) { const s = {col: c, from: [via.at(-1)]}; slots[c].push(s); via.push(s); }
+    b.from.push(via.at(-1)); via.push(b);
+    return {l, via};
+  });
+  const rowH = 62, R = 13, rows = Math.max(...slots.map(s => s.length)), padT = 48;
+  const cw = Math.max(124, Math.min(190, (box.clientWidth - 110) / dcol || 124)), W = 110 + dcol * cw, H = padT + rows * rowH + 14;
+  slots.forEach((s, c) => {                          // order by where the links come from, to avoid crossings
+    s.forEach((x, i) => { x.key = x.from.length ? d3.mean(x.from, p => p.y) : 1e6 + i; });
+    s.sort((a, b) => a.key - b.key).forEach((x, i) => { x.x = 55 + c * cw; x.y = padT + ((rows - s.length) / 2 + i + .5) * rowH - 8; });
+  });
+  box.textContent = "";
+  const svg = d3.select(box).append("svg").attr("width", W).attr("height", H).attr("viewBox", `0 0 ${W} ${H}`).attr("font-family", SANS)
+    .attr("role", "group").attr("aria-label", `Topology from ${plural(all, "flow")}: ${plural(r.interfaces_observed, "interface")} seen, ${plural(r.segments.length, "divergence point")}`);
+  const head = svg.append("g").selectAll("g").data(r.ttls.filter(t => t.ttl < dcol)).join("g").attr("transform", t => `translate(${55 + t.ttl * cw},0)`).attr("text-anchor", "middle");
+  head.append("text").attr("y", 18).attr("font-size", 11).attr("font-weight", 600).attr("fill", pal.muted).text(t => "TTL " + t.ttl);
+  head.append("text").attr("y", 32).attr("font-size", 11).attr("fill", pal.muted).text(t => t.flows_answered ? t.silent_flow_ids.length ? `${t.flows_answered} of ${t.flows_probed} answered` : "" : "no answer");
+  const line = (via, dy) => { let d = "", h = link => d += link; const p = via.map((s, i) => [s.x + (i ? 0 : R) - (i === via.length - 1 ? R : 0), s.y + dy]);
+    h(`M${p[0]}`); for (let i = 1; i < p.length; i++) { const m = (p[i - 1][0] + p[i][0]) / 2; h(`C${m},${p[i - 1][1]} ${m},${p[i][1]} ${p[i]}`); } return d; };
+  const dashed = l => l.skipped > 0 || l.uncertain;
+  const wires = svg.append("g").attr("fill", "none").selectAll("path").data(routes).join("path").attr("d", d => line(d.via, 0))
+    .attr("stroke", pal.link).attr("stroke-width", d => 2 + 5 * d.l.flow_ids.length / all).attr("stroke-dasharray", d => dashed(d.l) ? "5 5" : null);
+  wires.append("title").text(({l}) => `${plural(l.flow_ids.length, "flow")}: ${flowList(l.flow_ids)}` + (l.skipped ? `\n${plural(l.skipped, "silent hop")} in between` : "") + (l.uncertain ? "\nuncertain: these flows saw two routers here" : ""));
+  const picked = [];
+  mpPicked.forEach((id, i) => routes.filter(d => d.l.flow_ids.includes(id)).forEach(d => picked.push({...d, id, dy: (i - (mpPicked.length - 1) / 2) * 3.5})));
+  const over = svg.append("g").attr("fill", "none").attr("pointer-events", "none").selectAll("path").data(picked).join("path").attr("d", d => line(d.via, d.dy))
+    .attr("stroke", d => colOf(d.id)).attr("stroke-width", 2.25).attr("stroke-dasharray", d => dashed(d.l) ? "5 5" : null);
+  const rowOf = new Map(r.ttls.map(t => [t.ttl, t])), marks = new Map();
+  r.segments.forEach(s => { marks.set(s.first_ttl === 1 ? "src" : `${s.first_ttl - 1}|${s.fork_ip}`, "splits here");
+    if (s.join_ip) marks.set(byId.has(`${s.last_ttl + 1}|${s.join_ip}`) ? `${s.last_ttl + 1}|${s.join_ip}` : "dst", "meets here"); });
+  const shared = n => n.kind !== "router" ? n.flow_ids.length === all : n.flow_ids.length === all && rowOf.get(n.ttl).interfaces.length === 1;
+  const name = n => n.kind === "source" ? "PathViz server" : n.ip;
+  const g = svg.append("g").selectAll("g").data(nodes).join("g").attr("transform", n => `translate(${byId.get(n.id).x},${byId.get(n.id).y})`)
+    .attr("tabindex", 0).attr("role", "img").attr("aria-label", n => `${name(n)}, ${n.kind}${n.kind === "router" ? " at TTL " + n.ttl : ""}, ${plural(n.flow_ids.length, "flow")}: ${flowList(n.flow_ids)}`);
+  g.append("circle").attr("class", "ring").attr("r", R).attr("fill", pal.card).attr("stroke-width", 3)
+    .attr("stroke", n => n.kind === "source" ? pal.ink : !n.flow_ids.length ? LAT.none : shared(n) ? green : brown).attr("stroke-dasharray", n => n.flow_ids.length ? null : "3 3");
+  g.append("text").attr("text-anchor", "middle").attr("dy", ".35em").attr("font-size", 11).attr("font-weight", 600).attr("font-family", MONO).attr("fill", pal.ink)
+    .text(n => n.kind === "source" ? "S" : n.kind === "destination" ? "D" : n.flow_ids.length);
+  const label = (y, f, fill, w) => g.append("text").attr("text-anchor", "middle").attr("y", y).attr("font-size", 11).attr("fill", fill).attr("font-weight", w)
+    .attr("paint-order", "stroke").attr("stroke", pal.card).attr("stroke-width", 3).attr("stroke-linejoin", "round").text(f);
+  label(R + 14, name, pal.ink, 400).attr("font-family", n => n.kind === "source" ? SANS : MONO);
+  label(R + 27, n => n.kind !== "destination" ? "" : n.flow_ids.length ? `reached by ${n.flow_ids.length} of ${all}` : "not confirmed", pal.muted, 400);
+  label(-R - 6, n => marks.get(n.id) || "", brown, 600);
+  const tip = $("gtip"), focus = ids => { const has = x => x.some(i => ids.includes(i));
+    wires.classed("dim", d => !has(d.l.flow_ids)); over.classed("dim", d => !ids.includes(d.id)); g.classed("dim", n => !has(n.flow_ids)); };
+  const clear = () => { tip.hidden = true; for (const s of [wires, over, g]) s.classed("dim", false); };
+  g.on("mouseenter focus", function (e, n) {
+    if (n.flow_ids.length) focus(n.flow_ids);
+    tip.replaceChildren(); const t = document.createElement("div"); t.className = "t"; t.textContent = name(n); tip.append(t);
+    for (const [k, v] of [["Role", n.kind], ...(n.kind === "router" ? [["TTL", n.ttl]] : []), ["Flows", `${n.flow_ids.length} of ${all}`], ["Flow ids", clip(flowList(n.flow_ids), 40)]]) {
+      const row = document.createElement("div"), a = document.createElement("span"), b = document.createElement("b"); row.className = "row"; a.textContent = k; b.textContent = v; row.append(a, b); tip.append(row); }
+    tip.hidden = false; const q = this.getBoundingClientRect();
+    tip.style.left = Math.max(8, Math.min(q.right + 8, innerWidth - tip.offsetWidth - 8)) + "px";
+    tip.style.top = Math.max(8, Math.min(q.top, innerHeight - tip.offsetHeight - 8)) + "px";
+  }).on("mouseleave blur", clear);
+}
+
+function mpFollow(job) {                             // resolves with the experiment id, rejects with a message
+  return new Promise((resolve, reject) => {
+    const es = new EventSource("/api/multipath/jobs/" + encodeURIComponent(job) + "/events");
+    es.addEventListener("progress", e => { const p = JSON.parse(e.data);
+      $("mp-bar").max = p.flows; $("mp-bar").value = p.finished ? p.flow : p.flow - 1;
+      if (!$("mp-stop").disabled) $("mp-status").textContent = `Flow ${p.flow} of ${p.flows} (id ${p.flow_id})` + (p.finished ? " finished" : `, TTL ${p.ttl}`); });
+    es.addEventListener("done", e => { es.close(); resolve(JSON.parse(e.data).run); });
+    es.addEventListener("error", e => {
+      if (e.data) { es.close(); reject(JSON.parse(e.data).error); }
+      else if (es.readyState === EventSource.CLOSED) reject("the connection to the server was closed before the result arrived. If the experiment finished, it is listed under Earlier experiments");
+      else $("mp-status").textContent = "Connection interrupted, reconnecting\u2026";
+    });
+  });
+}
+async function mpStart() {
+  const t = $("mp-target").value.trim(), n = +$("mp-flows").value;
+  $("mp-error").innerHTML = ""; $("mp-out").innerHTML = ""; mpResult = null;
+  $("mp-go").disabled = true; $("mp-prog").hidden = false; $("mp-bar").value = 0; $("mp-status").textContent = "Starting\u2026";
+  try {
+    mpJob = (await post("/api/multipath", {target: t, flows: n, mode: $("mp-mode").value})).job;
+    $("mp-stop").hidden = false; $("mp-stop").disabled = false;
+    mpShow(await api("/api/multipath/" + await mpFollow(mpJob)));
+    $("mp-verdict").focus({preventScroll: true});
+  } catch (e) { $("mp-error").innerHTML = errNote("Discovery did not produce a result.", e); }
+  mpJob = null; $("mp-stop").hidden = true; $("mp-prog").hidden = true; $("mp-go").disabled = false;
+  $("mp-go").textContent = "Run another discovery"; mpHistory().catch(() => {});
+}
+async function mpHistory() {
+  const d = await api("/api/multipath"), rows = d.experiments;
+  $("mp-flows").min = d.limits.min_flows; $("mp-flows").max = d.limits.max_flows;
+  $("mp-hist").innerHTML = rows.length ? '<tr><th>Time</th><th>Destination</th><th>Probe</th><th class="num">Flows</th><th>Result</th><th></th></tr>' + rows.map(x => `<tr><td>${new Date(x.ts * 1000).toLocaleString()}</td><td class="mono">${esc(x.target)}</td>
+      <td>${esc(x.mode.toUpperCase())}</td><td class="num mono">${x.flows_tested}</td><td>${x.verdict === "multiple" ? `Multiple paths, ${plural(x.divergence_points, "divergence point")}` : x.verdict === "single" ? "One path observed" : "No divergence, incomplete"}${x.finished ? "" : " (ended early)"}</td>
+      <td class="num"><button type="button" data-open="${x.id}">Open</button></td></tr>`).join("") : emptyRow(6, "branches", "No experiments yet. Enter a destination above and press Start discovery.");
+  return d.limits;
+}
+$("mp-form").addEventListener("submit", e => { e.preventDefault(); if (!$("mp-go").disabled) mpStart(); });
+$("mp-stop").onclick = async () => { $("mp-stop").disabled = true; $("mp-status").textContent = "Stopping after the current flow\u2026";
+  try { await api("/api/multipath/jobs/" + encodeURIComponent(mpJob), {method: "DELETE"}); } catch (e) { $("mp-stop").disabled = false; $("mp-status").textContent = "Couldn\u2019t stop: " + friendly(e); } };
+$("mp-hist").addEventListener("click", async e => { const b = e.target.closest("[data-open]"); if (!b || $("mp-go").disabled) return;
+  $("mp-error").innerHTML = "";
+  try { mpShow(await api("/api/multipath/" + b.dataset.open)); $("mp-verdict").focus(); } catch (x) { $("mp-error").innerHTML = errNote("Couldn\u2019t open that experiment.", x); } });
+$("mp-out").addEventListener("click", e => { const b = e.target.closest("[data-flow]"); if (!b) return; const id = +b.dataset.flow;
+  mpPicked = mpPicked.includes(id) ? mpPicked.filter(x => x !== id) : [...mpPicked, id]; mpDraw(); });
+let mpWidth = innerWidth;
+window.addEventListener("resize", () => { if (innerWidth !== mpWidth) { mpWidth = innerWidth; mpDraw(); } });
+$("mp-target").value = $("target").value;
+mpHistory().then(l => { $("mp-flows").value = l.default_flows; $("mp-mode").value = l.default_mode; })
+  .catch(e => { $("mp-hist").innerHTML = `<tr><td>${errNote("Earlier experiments unavailable.", e)}</td></tr>`; });
+api("/api/engine").then(e => { if (e.effective !== "scapy" || !e.raw_sockets) $("mp-engine").innerHTML =
+  `<div class="note warn"><strong>Discovery can\u2019t run on this server yet.</strong> It needs the Scapy engine to control the flow. ${esc(e.detail)}</div>`; }).catch(() => {});
 
 $("glevel").onchange = $("gruns").onchange = () => drawAggGraph();
 $("target").addEventListener("keydown", e => e.key === "Enter" && trace());

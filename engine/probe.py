@@ -30,7 +30,7 @@ TCP SYN  TCP sequence number            ICMP Time Exceeded quoting our SYN   SYN
    quoted header and that is the probe it answers. We never compare the quoted TTL or
    checksum, because routers rewrite them before quoting.
 2. **Destination replies.** The target does not send an error, it answers the probe
-   itself: an ICMP Echo Reply echoes our identifier and sequence number back; a TCP
+   itself: an ICMP Echo Reply (from the target's address) echoes our identifier and sequence number back; a TCP
    SYN-ACK or RST acknowledges ``seq + 1``, so ``ack - 1`` is the key (and the TCP
    ports must be ours, mirrored). A UDP datagram to a closed port draws an ICMP Port
    Unreachable (a Destination Unreachable, code 3) that quotes the probe like a router
@@ -296,7 +296,9 @@ def _match_icmp(pkt: Packet, ip: Packet, flow: Flow) -> Reply | None:
         return None
     kind = icmp.type
     if kind == _ICMP_ECHO_REPLY:
-        if flow.mode is Mode.ICMP and icmp.id == flow.ident:
+        # the source check keeps concurrent traces apart: two targets traced with one flow id share the
+        # ICMP identifier and the keys, so without it one could take the other's Echo Reply as its own
+        if flow.mode is Mode.ICMP and icmp.id == flow.ident and ip.src == flow.target_ip:
             return Reply(icmp.seq, ip.src, ReplyKind.ECHO_REPLY)
         return None              # (our own Echo Request, type 8, also falls out here)
     if kind not in (_ICMP_TIME_EXCEEDED, _ICMP_DEST_UNREACH):
