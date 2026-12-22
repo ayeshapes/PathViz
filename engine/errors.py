@@ -14,3 +14,11 @@ class PrivilegeError(RuntimeError):
     it. Callers are expected to catch this and switch to ``engine.fallback`` (the OS
     ``tracert``/``traceroute`` wrapper), which needs no special rights.
     """
+
+
+class TraceError(RuntimeError):
+    """A trace could not measure anything, for a reason that is not the user's input.
+
+    The OS tool is missing, failed or timed out, or not one hop replied. The message is
+    shown to the user as it is (HTTP 503 from the web app).
+    """

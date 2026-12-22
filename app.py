@@ -20,11 +20,11 @@ Async traces and live hops (``POST /api/trace?async=1`` + ``GET /api/trace/<job>
 * Streams keep one server thread each. Under gunicorn keep ``PATHVIZ_MAX_CONCURRENT_TRACES`` below
   ``--threads`` so streams cannot starve the other routes.
 """
-import json, logging, re, time, threading, uuid, webbrowser
+import json, logging, re, shutil, sys, time, threading, uuid, webbrowser
 from typing import Any, Callable, Iterator
 from flask import Flask, Response, jsonify, request, send_from_directory
 from config import settings
-from engine.errors import PrivilegeError
+from engine.errors import PrivilegeError, TraceError
 from engine.runner import run_trace   # Scapy engine, falling back to the OS tracert
 from intel import asn
 from intel.geo import enrich
@@ -85,6 +85,20 @@ def classify_run(ctx):
     return {c.ttl: c for c in classify_traces([r["hops"] for r in ctx], settings.loss_threshold_pct)}
 
 
+def path_notice(hops):
+    """One sentence about gaps that could be mistaken for a fault, or ``None``."""
+    replied = [i for i, h in enumerate(hops) if h.get("ip")]
+    if not replied:
+        return "No hop replied in this run, so it says nothing about the route."
+    if len(hops) >= 3 and replied == [len(hops) - 1]:
+        return ("Only the destination replied. Replies from the routers in between are not reaching "
+                "the server, so the path itself is unknown.")
+    if len(hops) - 1 - replied[-1] >= 3:
+        return (f"Nothing replied after hop {hops[replied[-1]]['ttl']}: the destination was not confirmed "
+                "reachable (a firewall may be dropping the probes).")
+    return None
+
+
 def view(rid):
     run = store.get(rid)
     old = store.prev(run["target"], rid)
@@ -95,7 +109,7 @@ def view(rid):
              "detectors": report["detectors"].get(h["ttl"], {})}
             for h in enrich(run["hops"])]
     return {"id": rid, "target": run["target"], "ts": run["ts"], "flow_id": run["flow_id"],
-            "engine": run["engine"], "hops": hops,
+            "engine": run["engine"], "hops": hops, "notice": path_notice(run["hops"]),
             "stability": report["stability"], "route_diff": report["route_diff"],
             "bottleneck": report["bottleneck"], "events": store.run_events(rid),
             "changes": diff(old["hops"], run["hops"]) if old else [],
@@ -127,7 +141,9 @@ def engine_status() -> dict:
     else:
         effective = "scapy" if raw else "fallback"
         detail = why if raw else f"Using the OS traceroute: {why}"
-    return {"configured": configured, "raw_sockets": raw, "effective": effective, "detail": detail}
+    tool = "tracert" if sys.platform == "win32" else "traceroute"
+    return {"configured": configured, "raw_sockets": raw, "effective": effective, "detail": detail,
+            "os_traceroute": shutil.which(tool) is not None}
 
 
 def monitor_loop():
@@ -234,7 +250,7 @@ class JobRegistry:
     def _outcome(job: Job, run: Callable[[Emit], int]) -> tuple[str, dict]:
         try:
             return "done", {"run": run(job.emit)}
-        except (ValueError, PrivilegeError) as e:     # worded for users, like the sync route's error handlers
+        except (ValueError, PrivilegeError, TraceError) as e:     # worded for users, like the sync route's error handlers
             return "error", {"error": str(e)}
         except Exception:
             log.exception("async trace %s failed", job.id)
@@ -303,6 +319,11 @@ def bad(e):
 
 @app.errorhandler(PrivilegeError)
 def no_rights(e):   # only reachable with PATHVIZ_ENGINE=scapy (auto mode falls back instead)
+    return jsonify(error=str(e)), 503
+
+
+@app.errorhandler(TraceError)
+def no_result(e):
     return jsonify(error=str(e)), 503
 
 

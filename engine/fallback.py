@@ -11,22 +11,49 @@ import subprocess
 from typing import Any
 
 from config import settings
+from engine.errors import TraceError
 
 IP = re.compile(r'\b(?:\d{1,3}\.){3}\d{1,3}\b')
 RTT = re.compile(r'<?(\d+(?:\.\d+)?)\s*ms')
 HOP = re.compile(r'^\s*(\d+)\s')
 
+# What traceroute / tracert print when the name itself cannot be looked up.
+UNRESOLVED = re.compile(r"name or service not known|temporary failure in name resolution|"
+                        r"no address associated with hostname|unable to resolve target", re.I)
+
 Hop = dict[str, Any]   # {"ttl": int, "ip": str | None, "rtt": float | None}
 
 
 def run_trace(target: str, max_hops: int = settings.default_max_hops) -> list[Hop]:
-    """Run the platform's trace command against ``target`` and return parsed hops."""
+    """Run the platform's trace command against ``target`` and return parsed hops.
+
+    ``-4`` because only IPv4 addresses are parsed: on a dual-stack host an IPv6 trace
+    would otherwise read as a column of timeouts.
+
+    Raises ``ValueError`` if the name does not resolve and :class:`TraceError` if the
+    command is missing, times out or produces no hops at all.
+    """
     if platform.system() == "Windows":
-        cmd = ["tracert", "-d", "-h", str(max_hops), "-w", str(settings.tracert_wait_ms), target]
+        cmd = ["tracert", "-4", "-d", "-h", str(max_hops), "-w", str(settings.tracert_wait_ms), target]
     else:
-        cmd = ["traceroute", "-n", "-m", str(max_hops), target]
-    out = subprocess.run(cmd, capture_output=True, text=True, timeout=settings.trace_timeout).stdout
-    return parse(out)
+        cmd = ["traceroute", "-4", "-n", "-m", str(max_hops), target]
+    try:
+        # subprocess.run kills the child itself when the timeout expires
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=settings.trace_timeout)
+    except subprocess.TimeoutExpired as e:
+        raise TraceError(f"{cmd[0]} did not finish within {settings.trace_timeout} s and was stopped.") from e
+    except FileNotFoundError as e:
+        raise TraceError(f"{cmd[0]!r} is not installed on the server.") from e
+    except OSError as e:
+        raise TraceError(f"{cmd[0]} could not be run on the server: {e}") from e
+    hops = parse(proc.stdout)
+    if not hops:
+        said = f"{proc.stderr}\n{proc.stdout}".strip()
+        if UNRESOLVED.search(said):
+            raise ValueError(f"Cannot resolve {target!r} to an IPv4 address.")
+        reason = said.splitlines()[0] if said else "no output"
+        raise TraceError(f"{cmd[0]} failed (exit code {proc.returncode}): {reason}")
+    return hops
 
 
 def parse(text: str) -> list[Hop]:

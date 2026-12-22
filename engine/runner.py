@@ -8,6 +8,10 @@ Design decisions
 * ``PATHVIZ_ENGINE=auto`` (default) tries Scapy and **falls back on PrivilegeError**
   (no root/admin, no Npcap) or when Scapy is not installed. The reason is logged once
   per trace as a warning, so the fallback is never silent.
+* **A trace in which no hop replied is an error, never a result.** It means replies are not
+  reaching this machine (or it has no network), and storing it would show a route of pure
+  timeouts. In ``auto`` mode the OS tool is tried once first, since it probes differently
+  (UDP rather than ICMP on Linux); if it hears nothing either, :class:`TraceError` is raised.
 * ``scapy`` forces the new engine and lets :class:`PrivilegeError` propagate (the app
   turns it into an HTTP 503); ``fallback`` forces the old tracer. Forcing is for demos
   and for debugging which engine produced a result.
@@ -27,7 +31,7 @@ from typing import Any, Callable
 
 from config import settings
 from engine import fallback
-from engine.errors import PrivilegeError
+from engine.errors import PrivilegeError, TraceError
 
 log = logging.getLogger(__name__)
 
@@ -66,7 +70,11 @@ def run_trace(target: str, max_hops: int = settings.default_max_hops,
             )
             hops = TracedHops(result.to_hops())
             hops.flow_id, hops.engine = result.flow_id, "scapy"
-            return hops
+            if _answered(hops):
+                return hops
+            if settings.engine == "scapy":
+                raise _no_replies(target, len(hops))
+            log.warning("Scapy heard no reply from %s, trying the OS traceroute", target)
         except PrivilegeError as e:
             if settings.engine == "scapy":
                 raise
@@ -75,4 +83,22 @@ def run_trace(target: str, max_hops: int = settings.default_max_hops,
             if settings.engine == "scapy":
                 raise
             log.warning("Scapy is not installed, using the OS traceroute: %s", e)
-    return TracedHops(fallback.run_trace(target, max_hops=max_hops))
+        except OSError as e:                           # e.g. the host refuses the raw send
+            if settings.engine == "scapy":
+                raise TraceError(f"The Scapy engine could not send probes: {e}") from e
+            log.warning("Scapy engine failed, using the OS traceroute: %s", e)
+    hops = TracedHops(fallback.run_trace(target, max_hops=max_hops))
+    if not _answered(hops):
+        raise _no_replies(target, len(hops))
+    return hops
+
+
+def _answered(hops: list[Hop]) -> bool:
+    return any(h.get("ip") for h in hops)
+
+
+def _no_replies(target: str, n: int) -> TraceError:
+    return TraceError(
+        f"No replies from any of {n} hops, so no path to {target} could be measured. "
+        "If this happens for every target, the server's network is blocking traceroute replies "
+        f"(common on cloud hosting). It does not show that {target} is down.")

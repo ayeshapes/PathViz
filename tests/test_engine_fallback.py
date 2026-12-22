@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 
 from engine import fallback
+from engine.errors import TraceError
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -139,7 +140,7 @@ def test_run_trace_linux_command_and_parsing(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setattr(fallback.platform, "system", lambda: "Linux")
     monkeypatch.setattr(fallback.subprocess, "run", _fake_run(got, load("traceroute_linux_ok.txt")))
     assert len(fallback.run_trace("example.com", max_hops=20)) == 6
-    assert got["cmd"] == ["traceroute", "-n", "-m", "20", "example.com"]    # argv list, no shell
+    assert got["cmd"] == ["traceroute", "-4", "-n", "-m", "20", "example.com"]    # argv list, no shell
     assert got["timeout"] == 180 and got["capture_output"] is True
 
 
@@ -148,12 +149,32 @@ def test_run_trace_windows_command(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(fallback.platform, "system", lambda: "Windows")
     monkeypatch.setattr(fallback.subprocess, "run", _fake_run(got, load("tracert_windows_ok.txt")))
     assert len(fallback.run_trace("example.com")) == 6
-    assert got["cmd"] == ["tracert", "-d", "-h", "30", "-w", "1000", "example.com"]
+    assert got["cmd"] == ["tracert", "-4", "-d", "-h", "30", "-w", "1000", "example.com"]
 
 
-def test_run_trace_propagates_subprocess_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_run_trace_reports_a_subprocess_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
     def boom(cmd: list[str], **kw: Any) -> None:
         raise subprocess.TimeoutExpired(cmd, 180)
     monkeypatch.setattr(fallback.subprocess, "run", boom)
-    with pytest.raises(subprocess.TimeoutExpired):
+    with pytest.raises(TraceError, match="did not finish"):
         fallback.run_trace("example.com")
+
+
+def test_run_trace_reports_a_missing_tool(monkeypatch: pytest.MonkeyPatch) -> None:
+    def boom(cmd: list[str], **kw: Any) -> None:
+        raise FileNotFoundError(cmd[0])
+    monkeypatch.setattr(fallback.subprocess, "run", boom)
+    with pytest.raises(TraceError, match="not installed"):
+        fallback.run_trace("example.com")
+
+
+@pytest.mark.parametrize("stderr, error, text", [
+    ("x.invalid: Name or service not known", ValueError, "Cannot resolve"),
+    ("socket: Operation not permitted", TraceError, "Operation not permitted"),
+])
+def test_run_trace_does_not_turn_a_failed_command_into_an_empty_route(
+        monkeypatch: pytest.MonkeyPatch, stderr: str, error: type, text: str) -> None:
+    monkeypatch.setattr(fallback.subprocess, "run",
+                        lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, stdout="", stderr=stderr))
+    with pytest.raises(error, match=text):
+        fallback.run_trace("x.invalid")

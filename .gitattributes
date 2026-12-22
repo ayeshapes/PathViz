@@ -1,6 +1,8 @@
 # Normalise line endings in the repo; checkouts use the platform default.
 * text=auto
 *.bat text eol=crlf
+# the parser tests need Windows line endings on every platform
+tests/fixtures/tracert_*.txt text eol=crlf
 *.sh text eol=lf
 *.png binary
 *.db binary
