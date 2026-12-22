@@ -6,10 +6,11 @@ thread never share a connection object. The schema is brought up to date on conn
 
 Storage layout
 --------------
-* ``runs(id, target, ts, hops, flow_id, engine)``: one row per trace. ``flow_id`` is the Paris-style
+* ``runs(id, target, ts, hops, flow_id, engine, target_ip, max_hops)``: one row per trace. ``flow_id`` is the Paris-style
   flow the trace used, or ``NULL`` when unknown (PathViz 1.0 rows, OS ``tracert`` runs).
   ``engine`` is ``'scapy'`` or ``'fallback'``, or ``NULL`` when unknown (rows saved before
-  schema v6). In 1.0 the hops were stored as a
+  schema v6). ``target_ip`` is the address the target resolved to and ``max_hops`` the hop limit
+  of that trace, both ``NULL`` for rows saved before schema v8. In 1.0 the hops were stored as a
   JSON list in ``runs.hops``. **New runs leave that column as ``'[]'``** and store their
   hops as rows of the ``hops`` table instead, so they can be queried with SQL
   (``AVG(loss_pct) ... GROUP BY ip``) for the analysis stage.
@@ -41,8 +42,9 @@ from storage import migrations
 
 DB: str = str(settings.db_path)   # module attribute kept so tests can monkeypatch it
 
-Run = dict[str, Any]   # {"id", "target", "ts", "hops": list[dict], "flow_id": int | None, "engine": str | None}
-_RUN_SELECT = "id, target, ts, hops, flow_id, engine"   # explicit: never depend on column order
+Run = dict[str, Any]   # {"id", "target", "ts", "hops": list[dict], "flow_id": int | None, "engine": str | None,
+                       #  "target_ip": str | None, "max_hops": int | None}
+_RUN_SELECT = "id, target, ts, hops, flow_id, engine, target_ip, max_hops"   # explicit: never depend on column order
 
 # Statistic keys that are persisted in their own column (in table order).
 STAT_KEYS: tuple[str, ...] = ("sent", "received", "loss_pct", "mean", "median", "stddev", "jitter")
@@ -99,22 +101,23 @@ def _hops_by_run(c: sqlite3.Connection, run_ids: Iterable[int]) -> dict[int, lis
 def _runs(c: sqlite3.Connection, rows: list[tuple]) -> list[Run]:
     """Turn ``runs`` rows into run dicts, taking hops from ``hops`` or the legacy column."""
     table = _hops_by_run(c, (r[0] for r in rows))
-    return [{"id": r[0], "target": r[1], "ts": r[2], "flow_id": r[4], "engine": r[5],
+    return [{"id": r[0], "target": r[1], "ts": r[2], "flow_id": r[4], "engine": r[5], "target_ip": r[6], "max_hops": r[7],
              "hops": table[r[0]] if r[0] in table else json.loads(r[3] or "[]")} for r in rows]
 
 
 def save(target: str, hops: list[dict[str, Any]], flow_id: int | None = None,
-         engine: str | None = None) -> int:
+         engine: str | None = None, target_ip: str | None = None, max_hops: int | None = None) -> int:
     """Insert one run (and its hops) stamped with the current time; return its id.
 
     ``flow_id`` is the flow the trace used; leave it ``None`` when the engine could not
     control the flow (OS ``tracert``), which is stored as ``NULL``. ``engine`` names the
     engine that produced the hops (``'scapy'`` / ``'fallback'``); ``None`` = unknown, stored
-    as ``NULL``.
+    as ``NULL``. ``target_ip`` (the resolved destination) and ``max_hops`` (the hop limit) follow
+    the same rule.
     """
     with _c() as c:
-        rid = c.execute("INSERT INTO runs(target,ts,hops,flow_id,engine) VALUES(?,?,?,?,?)",
-                        (target, time.time(), "[]", flow_id, engine)).lastrowid
+        rid = c.execute("INSERT INTO runs(target,ts,hops,flow_id,engine,target_ip,max_hops) VALUES(?,?,?,?,?,?,?)",
+                        (target, time.time(), "[]", flow_id, engine, target_ip, max_hops)).lastrowid
         c.executemany(_HOP_INSERT, [_hop_params(rid, h) for h in hops])
         return rid
 

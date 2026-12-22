@@ -103,7 +103,7 @@ def test_async_post_returns_a_job_id_and_runs_the_trace_in_the_background(client
     body = r.get_json()
     assert r.status_code == 202 and set(body) == {"job"} and isinstance(body["job"], str)
     read(client, body["job"])                                            # wait for it to end
-    assert [c["target"] for c in engine.calls] == ["example.com"] and engine.calls[0]["max_hops"] == 20
+    assert [c["target"] for c in engine.calls] == ["example.com"] and engine.calls[0]["max_hops"] == 30
 
 
 def test_async_flag_accepts_the_usual_truthy_spellings_and_nothing_else(client, engine: Engine) -> None:

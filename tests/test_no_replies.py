@@ -17,7 +17,7 @@ HEARD = [{"ttl": 1, "ip": "192.0.2.1", "rtt": 1.0}]
 def use(monkeypatch: pytest.MonkeyPatch, engine: str, scapy_hops: list, os_hops: list) -> None:
     monkeypatch.setattr(runner, "settings", dataclasses.replace(runner.settings, engine=engine))
     monkeypatch.setattr(tracer, "trace",
-                        lambda *a, **k: SimpleNamespace(to_hops=lambda: scapy_hops, flow_id=0))
+                        lambda *a, **k: SimpleNamespace(to_hops=lambda: scapy_hops, target_ip="192.0.2.1", flow_id=0))
     monkeypatch.setattr(fallback, "run_trace", lambda *a, **k: os_hops)
 
 

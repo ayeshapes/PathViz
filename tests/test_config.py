@@ -9,7 +9,7 @@ import config
 def test_defaults_match_pre_config_behaviour() -> None:
     s = config.load({})
     assert s.port == 5000 and s.host == "127.0.0.1"
-    assert s.web_max_hops == 20 and s.default_max_hops == 30
+    assert s.web_max_hops == 30 and s.default_max_hops == 30
     assert s.trace_timeout == 180 and s.tracert_wait_ms == 1000
     assert s.geo_url == "http://ip-api.com/batch?fields=query,country,isp"
     assert s.geo_timeout == 8 and s.geo_batch_limit == 100

@@ -77,7 +77,8 @@ def do_trace(target, on_hop=None):
     extra = {} if on_hop is None else {"on_hop": on_hop}   # plain calls keep the exact pre-streaming call
     hops = run_trace(target, max_hops=settings.web_max_hops, **extra)
     rid = store.save(target, hops, flow_id=getattr(hops, "flow_id", None),   # None for the OS tracert
-                     engine=getattr(hops, "engine", None))                   # None for a plain list
+                     engine=getattr(hops, "engine", None),                   # None for a plain list
+                     target_ip=getattr(hops, "target_ip", None), max_hops=settings.web_max_hops)
     record_events(rid)
     return rid, hops
 
@@ -86,6 +87,13 @@ def classify_run(ctx):
     """Label the hops of the newest run in ``ctx`` (see :func:`context`). Returns ``{ttl: HopClass}``."""
     # classify_traces keeps only the last DEFAULT_WINDOW traces itself
     return {c.ttl: c for c in classify_traces([r["hops"] for r in ctx], settings.loss_threshold_pct)}
+
+
+def destination_reached(run):
+    """Whether the last hop is the destination itself; ``None`` if its address was not recorded."""
+    if not run["target_ip"]:
+        return None
+    return bool(run["hops"]) and run["hops"][-1].get("ip") == run["target_ip"]
 
 
 def path_notice(hops):
@@ -112,7 +120,8 @@ def view(rid):
              "detectors": report["detectors"].get(h["ttl"], {})}
             for h in enrich(run["hops"])]
     return {"id": rid, "target": run["target"], "ts": run["ts"], "flow_id": run["flow_id"],
-            "engine": run["engine"], "hops": hops, "notice": path_notice(run["hops"]),
+            "engine": run["engine"], "target_ip": run["target_ip"], "max_hops": run["max_hops"],
+            "reached": destination_reached(run), "hops": hops, "notice": path_notice(run["hops"]),
             "stability": report["stability"], "route_diff": report["route_diff"],
             "bottleneck": report["bottleneck"], "events": store.run_events(rid),
             "changes": diff(old["hops"], run["hops"]) if old else [],

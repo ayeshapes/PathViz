@@ -178,3 +178,20 @@ def test_run_trace_does_not_turn_a_failed_command_into_an_empty_route(
                         lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, stdout="", stderr=stderr))
     with pytest.raises(error, match=text):
         fallback.run_trace("x.invalid")
+
+
+# ------------------------------------------------------------------ destination address
+@pytest.mark.parametrize("text, ip", [
+    (load("tracert_windows_ok.txt"), "93.184.216.34"),
+    (load("traceroute_linux_ok.txt"), "93.184.216.34"),
+    ("\nTracing route to 8.8.8.8 over a maximum of 30 hops\n\n  1  1 ms  1 ms  1 ms  10.0.0.1\n", "8.8.8.8"),
+    ("  1  1 ms  1 ms  1 ms  10.0.0.1\n", None),          # no header: a router is never taken for the destination
+    ("", None),
+])
+def test_destination_is_read_from_the_header_only(text: str, ip: str | None) -> None:
+    assert fallback.destination(text) == ip
+
+
+def test_run_trace_carries_the_destination(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(fallback.subprocess, "run", _fake_run({}, load("tracert_windows_ok.txt")))
+    assert fallback.run_trace("example.com").target_ip == "93.184.216.34"

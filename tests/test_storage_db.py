@@ -135,3 +135,15 @@ def test_rows_saved_before_v6_read_back_with_engine_none(db: str) -> None:
     new = store.save("a.com", [], flow_id=0, engine="scapy")
     assert store.get(new)["engine"] == "scapy"
     assert store.history("a.com")[0]["engine"] is None      # the old row is untouched
+
+
+# ------------------------------------------------------------------ runs.target_ip / runs.max_hops
+def test_destination_and_limit_roundtrip_and_are_none_for_a_v7_row(db: str) -> None:
+    old = store.save("a.com", [])
+    with sqlite3.connect(db) as c:     # back to schema v7, as an existing pathviz.db is
+        c.execute("ALTER TABLE runs DROP COLUMN target_ip")
+        c.execute("ALTER TABLE runs DROP COLUMN max_hops")
+        c.execute("PRAGMA user_version = 7")
+    new = store.save("a.com", [], target_ip="192.0.2.1", max_hops=30)
+    assert (store.get(old)["target_ip"], store.get(old)["max_hops"]) == (None, None)
+    assert (store.get(new)["target_ip"], store.get(new)["max_hops"]) == ("192.0.2.1", 30)

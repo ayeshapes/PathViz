@@ -34,7 +34,7 @@ def test_index_serves_the_ui(client) -> None:
 def test_trace_stores_and_returns_enriched_run(client) -> None:
     r = client.post("/api/trace", json={"target": "example.com"})
     body = r.get_json()
-    assert r.status_code == 200 and client.traced == [("example.com", 20)]
+    assert r.status_code == 200 and client.traced == [("example.com", 30)]
     assert body["hops"][1]["geo"]["country"] == "US" and body["hops"][0]["geo"]["country"] == "Private"
     assert client.get(f"/api/run/{body['id']}").status_code == 200
     assert client.get("/api/run/9999").status_code == 404
@@ -314,3 +314,22 @@ def test_dockerfile_healthcheck_uses_urllib_not_curl() -> None:
     line = next(l for l in code if "urlopen" in l)
     assert any(l.startswith("HEALTHCHECK") for l in code) and "/healthz" in line
     assert not any("curl" in l for l in code)
+
+
+# ------------------------------------------------------------------ destination IP and hop limit
+@pytest.mark.parametrize("target_ip, reached", [("8.8.8.8", True), ("192.0.2.1", False), (None, None)])
+def test_run_reports_destination_ip_hop_limit_and_whether_it_was_reached(client, monkeypatch, target_ip, reached) -> None:
+    from engine.runner import TracedHops
+    hops = TracedHops(HOPS)
+    hops.target_ip = target_ip
+    monkeypatch.setattr(app_module, "run_trace", lambda t, max_hops: hops)
+    body = client.post("/api/trace", json={"target": "example.com"}).get_json()
+    assert (body["target_ip"], body["max_hops"], body["reached"]) == (target_ip, 30, reached)
+
+
+def test_a_silent_last_hop_is_not_the_destination(client, monkeypatch) -> None:
+    from engine.runner import TracedHops
+    hops = TracedHops(HOPS + [{"ttl": 3, "ip": None, "rtt": None}])
+    hops.target_ip = "192.0.2.1"
+    monkeypatch.setattr(app_module, "run_trace", lambda t, max_hops: hops)
+    assert client.post("/api/trace", json={"target": "example.com"}).get_json()["reached"] is False

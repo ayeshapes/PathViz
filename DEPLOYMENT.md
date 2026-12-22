@@ -47,7 +47,7 @@ The traceroute runs **from the Railway server**, not from the visitor's computer
 | Railway | `PORT` | Recommended | `5000` (Railway injects one if unset) |
 | Railway | `PATHVIZ_ENGINE` | No | `auto` (default), `scapy`, `fallback` |
 | Railway | `PATHVIZ_TRACE_MODE` | No | `icmp` (default), `udp`, `tcp`; affects Scapy only |
-| Railway | `PATHVIZ_WEB_MAX_HOPS` | No | default `20` |
+| Railway | `PATHVIZ_WEB_MAX_HOPS` | No | default `30` |
 | Vercel | none | | |
 
 `PATHVIZ_HOST`, `PATHVIZ_DB_PATH` and `PATHVIZ_OPEN_BROWSER` are already set by the Dockerfile.

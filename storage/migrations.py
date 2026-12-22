@@ -21,6 +21,8 @@ Version What it does
         ``'scapy'`` or ``'fallback'`` (the OS tracert). ``NULL`` = unknown (older rows).
 7       Adds the ``multipath`` table: one row per finished Multipath Explorer experiment.
         Separate from ``runs`` so its many traces never enter the single-trace history.
+8       Adds ``runs.target_ip`` and ``runs.max_hops`` (nullable): the address the target
+        resolved to and the hop limit of that trace. ``NULL`` = unknown (older rows).
 ======= ===================================================================
 
 Design decisions
@@ -151,6 +153,16 @@ def _v7_multipath(c: sqlite3.Connection) -> None:
     c.execute("CREATE INDEX IF NOT EXISTS idx_multipath_ts ON multipath(ts)")
 
 
+def _v8_destination_and_limit(c: sqlite3.Connection) -> None:
+    """``runs.target_ip TEXT`` and ``runs.max_hops INTEGER`` (NULL for every existing row).
+
+    Stored per run because both can change between runs: DNS may give another address, and
+    the limit is a setting.
+    """
+    c.execute("ALTER TABLE runs ADD COLUMN target_ip TEXT")
+    c.execute("ALTER TABLE runs ADD COLUMN max_hops INTEGER")
+
+
 MIGRATIONS: list[tuple[int, str, Migration]] = [
     (1, "baseline (PathViz 1.0 schema)", _v1_baseline),
     (2, "hops table with per-probe statistics", _v2_hop_stats),
@@ -159,6 +171,7 @@ MIGRATIONS: list[tuple[int, str, Migration]] = [
     (5, "ip_cache table (ASN lookups)", _v5_ip_cache),
     (6, "runs.engine", _v6_engine),
     (7, "multipath table (Multipath Explorer)", _v7_multipath),
+    (8, "runs.target_ip and runs.max_hops", _v8_destination_and_limit),
 ]
 LATEST: int = MIGRATIONS[-1][0]
 

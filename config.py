@@ -24,7 +24,7 @@ PATHVIZ_DB_PATH                 SQLite file (relative -> project dir)           
 PATHVIZ_HOST                    Interface Flask binds to                        127.0.0.1
 PATHVIZ_PORT                    TCP port                                        5000
 PATHVIZ_OPEN_BROWSER            Open the UI in a browser on start (1/0)         1
-PATHVIZ_WEB_MAX_HOPS            Max TTL for traces started from the web UI      20
+PATHVIZ_WEB_MAX_HOPS            Max TTL for traces started from the web UI      30
 PATHVIZ_DEFAULT_MAX_HOPS        Max TTL when ``run_trace`` is called bare       30
 PATHVIZ_TRACE_TIMEOUT           Seconds before the OS tracer is killed          180
 PATHVIZ_TRACERT_WAIT_MS         Per-probe wait passed to Windows ``tracert -w`` 1000

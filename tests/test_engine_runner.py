@@ -97,3 +97,14 @@ def test_a_privilege_error_fallback_also_ignores_on_hop(use) -> None:
     use({}, scapy=PrivilegeError("need root"))
     hops = runner.run_trace("x.test", on_hop=lambda ttl, probes: called.append(ttl))
     assert hops.engine == "fallback" and called == []
+
+
+def test_the_destination_ip_travels_with_the_hops_of_both_engines(use, monkeypatch: pytest.MonkeyPatch) -> None:
+    use({})
+    assert runner.run_trace("x.test").target_ip == "192.0.2.9"
+    use({"PATHVIZ_ENGINE": "fallback"})
+    assert runner.run_trace("x.test").target_ip is None            # the OS tool printed no address
+    found = fallback.Hops(FALLBACK_HOPS)
+    found.target_ip = "192.0.2.7"
+    monkeypatch.setattr(fallback, "run_trace", lambda t, max_hops: found)
+    assert runner.run_trace("x.test").target_ip == "192.0.2.7"

@@ -30,7 +30,7 @@ def _make_v2(c: sqlite3.Connection) -> None:
 
 
 def test_new_database_reaches_the_latest_version_with_flow_id(conn: sqlite3.Connection) -> None:
-    assert migrations.migrate(conn) == migrations.LATEST == 7
+    assert migrations.migrate(conn) == migrations.LATEST == 8
     assert "flow_id" in _columns(conn, "runs")
 
 
@@ -88,7 +88,7 @@ def test_v5_database_gets_a_nullable_engine_column_and_keeps_its_runs(conn: sqli
     conn.execute("PRAGMA user_version = 5")
     conn.commit()
     assert "engine" not in _columns(conn, "runs")
-    assert migrations.migrate(conn) == migrations.LATEST == 7
+    assert migrations.migrate(conn) == migrations.LATEST == 8
     assert "engine" in _columns(conn, "runs")
     # old rows are not rewritten: engine is NULL ("unknown"), never a guessed 'fallback'
     assert conn.execute("SELECT target, ts, engine FROM runs").fetchall() == [("a.com", 1.0, None)]

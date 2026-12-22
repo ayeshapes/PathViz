@@ -45,6 +45,7 @@ class TracedHops(list):  # type: ignore[type-arg]
 
     flow_id: int | None = None     # None = the engine could not control the flow
     engine: str = "fallback"       # "scapy" or "fallback"
+    target_ip: str | None = None   # the address the name resolved to for this trace; None = unknown
 
 
 def run_trace(target: str, max_hops: int = settings.default_max_hops,
@@ -70,6 +71,7 @@ def run_trace(target: str, max_hops: int = settings.default_max_hops,
             )
             hops = TracedHops(result.to_hops())
             hops.flow_id, hops.engine = result.flow_id, "scapy"
+            hops.target_ip = result.target_ip
             if _answered(hops):
                 return hops
             if settings.engine == "scapy":
@@ -87,7 +89,9 @@ def run_trace(target: str, max_hops: int = settings.default_max_hops,
             if settings.engine == "scapy":
                 raise TraceError(f"The Scapy engine could not send probes: {e}") from e
             log.warning("Scapy engine failed, using the OS traceroute: %s", e)
-    hops = TracedHops(fallback.run_trace(target, max_hops=max_hops))
+    found = fallback.run_trace(target, max_hops=max_hops)
+    hops = TracedHops(found)
+    hops.target_ip = getattr(found, "target_ip", None)
     if not _answered(hops):
         raise _no_replies(target, len(hops))
     return hops

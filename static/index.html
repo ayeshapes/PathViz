@@ -70,11 +70,13 @@
   .banner .x { border:0; background:transparent; font-size:22px; line-height:1; padding:0; width:40px }
 
   /* summary strip */
-  .strip { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); max-width:1360px; margin:24px auto 0; padding:0 28px }
+  .strip { display:grid; grid-template-columns:minmax(0,1.5fr) repeat(5,minmax(0,1fr)); max-width:1360px; margin:24px auto 0; padding:0 28px }
   .tile { padding:4px 20px; border-left:1px solid var(--rule); display:flex; flex-direction:column; gap:2px; min-width:0 }
   .tile:first-child { border-left:0; padding-left:0 }
   .lbl { font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted) }
   .val { font:400 30px/1.15 var(--serif); font-variant-numeric:tabular-nums }
+  #st-ip { font:400 20px/34.5px var(--mono); overflow-wrap:anywhere } #st-ip-sub { overflow-wrap:anywhere }
+  @media (max-width:1199px) { #st-ip { font-size:16px } }
   .sub { font-size:12px; color:var(--muted); min-height:1.5em; font-family:var(--mono) }
   .tile .eng { margin:6px 0 0; align-self:flex-start }
   .strip.loading .val, .strip.loading .sub { color:transparent; border-radius:4px; width:62%; background:linear-gradient(90deg,var(--tint),rgba(128,128,128,.16),var(--tint)); background-size:200% 100%; animation:shimmer 1.3s linear infinite }
@@ -208,7 +210,6 @@
     .inner { padding:0 16px } .bar { gap:10px 16px } .hero { flex-basis:100%; max-width:none; order:2 } .export { order:1 }
     .strip { grid-template-columns:repeat(2,minmax(0,1fr)); padding:0 16px; gap:16px 0 }
     .tile:nth-child(odd) { border-left:0; padding-left:0 } .tile:nth-child(even) { padding-left:16px }
-    .tile:last-child { grid-column:1 / -1; border-left:0; padding-left:0 }
     .card { padding:16px } .chartbox { height:230px }
   }
 
@@ -269,7 +270,8 @@
   </div>
 </header>
 <section class="strip" aria-label="Run summary">
-  <div class="tile"><span class="lbl">Hops</span><span class="val" id="st-hops">-</span><span class="sub" id="st-hops-sub"></span></div>
+  <div class="tile"><span class="lbl">Destination IP</span><span class="val" id="st-ip">-</span><span class="sub" id="st-ip-sub"></span></div>
+  <div class="tile"><span class="lbl">Hops / limit</span><span class="val" id="st-hops">-</span><span class="sub" id="st-hops-sub"></span></div>
   <div class="tile"><span class="lbl">Final RTT</span><span class="val" id="st-rtt">-</span><span class="sub" id="st-rtt-sub"></span></div>
   <div class="tile"><span class="lbl">Worst-hop loss</span><span class="val" id="st-loss">-</span><span class="sub" id="st-loss-sub"></span></div>
   <div class="tile"><span class="lbl">Route stability</span><span class="val" id="st-stab">-</span><span class="sub" id="st-stab-sub"></span></div>
@@ -425,7 +427,7 @@ async function trace() {
     // and answers with the finished run (no "job" key), which is shown exactly as before.
     const r = await post(typeof EventSource === "undefined" ? "/api/trace" : "/api/trace?async=1", {target: t});
     show(r.job ? await api("/api/run/" + await streamHops(r.job)) : r); ok = true;
-    $("status").textContent = "Trace complete: " + (current.hops.length) + " hops." + (current.notice ? " " + current.notice : "");
+    $("status").textContent = outcome(current);
     try { await refresh(t); } catch (e) { showError("The trace finished, but the history couldn\u2019t be refreshed.", e); }
   }
   catch (e) { $("status").textContent = ""; showError(`Couldn\u2019t trace ${t || "that target"}.`, e, trace); }
@@ -465,7 +467,7 @@ function drawEngine(engine) {                       // unknown = old run or an e
 
 function show(d) {
   current = d; $("target").value = d.target; drawEngine(d.engine);
-  $("printmeta").textContent = `Trace report · ${d.target} · run #${d.id} · ${new Date(d.ts * 1000).toLocaleString()}`;
+  $("printmeta").textContent = `Trace report · ${d.target}${d.target_ip && d.target_ip !== d.target ? " (" + d.target_ip + ")" : ""} · run #${d.id} · ${new Date(d.ts * 1000).toLocaleString()}`;
   drawGraph(d.hops, changedTtls(d)); drawStats(d); drawTable(d.hops, d.bottleneck); drawStab(d.stability); drawHopChart(d.hops);
   drawAsPath(d.id);
   const routeTags = d.route_diff
@@ -567,13 +569,25 @@ function clearHl() { document.querySelectorAll("#tbl tr.hl").forEach(r => r.clas
 function hlRow(ttl) { clearHl(); const r = document.querySelector(`#tbl tr[data-ttl="${ttl}"]`); if (r) r.classList.add("hl"); }
 function hlNode(ttl) { clearHl(); d3.selectAll("#graph svg g > g").filter(d => d.ttl === ttl).classed("hl", true); }
 
+const atLimit = d => !!d.max_hops && d.hops.length > 0 && d.hops[d.hops.length - 1].ttl >= d.max_hops;
+function outcome(d) {                               // the status line after a trace; "complete" only if the destination answered
+  const n = d.hops.length + " hop" + (d.hops.length === 1 ? "" : "s"), to = d.target_ip === d.target ? d.target : `${d.target} (${d.target_ip})`;
+  const text = d.reached == null ? `Trace complete: ${n}.`       // an older backend, or an address we do not know
+    : d.reached ? `Trace complete: reached ${to} in ${n}, limit ${d.max_hops}.`
+    : atLimit(d) ? `Trace stopped at the ${d.max_hops}-hop limit without reaching ${to}.`
+    : `Trace ended after ${n} without reaching ${to}.`;
+  return text + (d.notice ? " " + d.notice : "");
+}
 function drawStats(d) {
   const hops = d.hops || [], replied = hops.filter(h => h.rtt != null), last = replied[replied.length - 1];
   const withLoss = hops.filter(h => h.loss_pct != null);
   const worst = withLoss.reduce((m, h) => !m || h.loss_pct > m.loss_pct ? h : m, null);
   const set = (id, v) => { $(id).textContent = v; };
-  set("st-hops", hops.length ? hops.length : "-");
-  set("st-hops-sub", d.target ? "to " + d.target : "");
+  set("st-ip", d.target_ip || "-");
+  set("st-ip-sub", !d.target ? "" : d.target_ip ? d.target : "not recorded for this run");
+  set("st-hops", !hops.length ? "-" : d.max_hops ? hops.length + " / " + d.max_hops : hops.length);
+  set("st-hops-sub", !d.target ? "" : d.reached ? "destination reached" : d.reached === false ? (atLimit(d) ? "stopped at the limit" : "destination not reached")
+    : d.max_hops ? "" : "limit not recorded");
   set("st-rtt", last ? last.rtt.toFixed(1) : "-");
   set("st-rtt-sub", last ? "ms at hop " + last.ttl : "");
   set("st-loss", worst ? +worst.loss_pct.toFixed(1) + "%" : "-");
