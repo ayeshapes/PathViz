@@ -96,7 +96,7 @@ class Settings:
     host: str = "127.0.0.1"
     port: int = 5000
     open_browser: bool = True
-    web_max_hops: int = 20
+    web_max_hops: int = 30
     default_max_hops: int = 30
     trace_timeout: int = 180
     tracert_wait_ms: int = 1000
