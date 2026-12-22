@@ -2,11 +2,11 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://pathviz-production-832aa230.up.railway.app/api/:path*"
+      "destination": "https://pathviz-production-bc8d927f.up.railway.app/api/:path*"
     },
     {
       "source": "/healthz",
-      "destination": "https://pathviz-production-832aa230.up.railway.app/healthz"
+      "destination": "https://pathviz-production-bc8d927f.up.railway.app/healthz"
     }
   ]
 }
